@@ -7,9 +7,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifndef HF_CONTROL
+#include "codec_cli.h"
+#endif
 
 static int usage(void) {
-    fprintf(stderr, "Usage: bloodflow trim|cut|smart INPUT OUTPUT START_MS END_MS [START_MS END_MS ...]\n"
+    fprintf(stderr, "Usage: bloodflow encode INPUT OUTPUT.mp4 [--codec h264|hevc] [--hardware]\n"
+                    "       bloodflow decode INPUT [OUTPUT.y4m | OUTPUT.yuv | -] [--hardware]\n"
+                    "       bloodflow encode|decode --help\n"
+                    "       bloodflow --version\n"
+                    "       bloodflow trim|cut|smart INPUT OUTPUT START_MS END_MS [START_MS END_MS ...]\n"
                     "       bloodflow trim INPUT OUTPUT --from MM:SS --to MM:SS\n"
                     "       bloodflow split INPUT DIRECTORY START_MS END_MS [...]\n"
                     "       bloodflow split INPUT DIRECTORY --every SECONDS\n"
@@ -39,6 +46,11 @@ static int companion(const char *name, char **argv) {
 int main(int argc, char **argv) {
     if (argc < 2) return usage();
     if (!strcmp(argv[1], "--help")) { usage(); return 0; }
+#ifndef HF_CONTROL
+    if (!strcmp(argv[1], "--version")) { puts("bloodflow " BLOODFLOW_VERSION); return 0; }
+    if (!strcmp(argv[1], "encode") || !strcmp(argv[1], "decode"))
+        return codec_command(argc, argv, !strcmp(argv[1], "encode"));
+#endif
     if (!strcmp(argv[1], "split") && argc > 4 && !strcmp(argv[4], "--every"))
         return companion("bloodflow.py", argv);
     if (!strcmp(argv[1], "split") || !strcmp(argv[1], "revise"))

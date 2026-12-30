@@ -107,7 +107,7 @@ function homepage() {
     return values[key]
   })
   return page({ home: true, title: 'Bloodflow — Cut video in Blood. Keep the good parts.',
-    description: 'Frame-accurate video editing for Apple silicon. Trim clips, reuse encoded frames, preserve captions and compare real benchmarks with FFmpeg and FFTurbo.',
+    description: 'Install Bloodflow with Homebrew on Apple silicon. Encode H.264 and HEVC, decode video frames, edit clips and compare benchmarks with FFmpeg and FFTurbo.',
     path: '', body })
 }
 
@@ -158,7 +158,7 @@ export function build() {
   writeFileSync(join(out, 'index.html'), homepage())
   const docs = [
     ['guide', 'Library guide', 'Set up Bloodflow, cut H.264 video, swap providers and check supported inputs.'],
-    ['workflows', 'Editing workflows', 'Use the CLI, Python and TypeScript to batch cuts, revise edits, trim silence and retain captions.'],
+    ['workflows', 'Video workflows', 'Encode H.264 or HEVC, decode frames, batch cuts, revise edits, trim silence and retain captions.'],
     ['benchmarks', 'Benchmarks', 'Time, peak process memory and VMAF measurements on an Apple M3 Max with FFmpeg and FFTurbo.'],
   ]
   for (const doc of docs) writeFileSync(join(out, doc[0] + '.html'), article(...doc))
@@ -168,7 +168,8 @@ export function build() {
     read('site/assets/Spaceman-MIT.txt'), read('site/assets/fonts/OpenMono-OFL.txt'), read('site/assets/fonts/anton-OFL.txt'),
   ].join('\n\n'))
   writeFileSync(join(out, 'llms.txt'), [
-    '# Bloodflow', '> Video editing in Blood for Apple silicon. Native H.264 MP4 cuts, smart re-encoding and session reuse.',
+    '# Bloodflow', '> Video encoding, decoding and editing in Blood for Apple silicon.',
+    'Install with `brew install hiftikha/tap/bloodflow`. Use `bloodflow encode input.mov output.mp4` and `bloodflow decode output.mp4`.',
     '## Documentation', ...docs.map(([id, title]) => '- [' + title + '](' + base + '/' + id + '.html)'),
     '- [Repository and installation](' + repo + ')', '',
   ].join('\n'))

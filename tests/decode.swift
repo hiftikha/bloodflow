@@ -11,9 +11,14 @@ let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
 reader.add(output)
 guard reader.startReading() else { exit(2) }
 var count = 0
+let timestamps = CommandLine.arguments[2] == "--timestamps"
 while let sample = output.copyNextSampleBuffer() {
     let pts = CMSampleBufferGetPresentationTimeStamp(sample)
-    guard CMTimeCompare(pts, CMTime(value: Int64(count), timescale: 30)) == 0 else { exit(3) }
+    if timestamps {
+        print("\(pts.value)/\(pts.timescale)")
+    } else {
+        guard CMTimeCompare(pts, CMTime(value: Int64(count), timescale: 30)) == 0 else { exit(3) }
+    }
     count += 1
 }
-guard reader.status == .completed && count == Int(CommandLine.arguments[2]) else { exit(4) }
+guard reader.status == .completed && (timestamps || count == Int(CommandLine.arguments[2])) else { exit(4) }

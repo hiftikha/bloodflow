@@ -55,9 +55,13 @@ static int start_output(Session *s, const char *output, int probe) {
         dst->disposition = src->disposition;
     }
     if (!video) return -1;
+    return hf_destination(s, output);
+}
+
+int hf_destination(Session *s, const char *output) {
     s->destination = av_strdup(output);
     s->temporary = av_asprintf("%s.hflow.XXXXXX", output);
-    if (!s->packet || !s->temporary || !s->destination) return -1;
+    if (!s->temporary || !s->destination) return -1;
     int fd = mkstemp(s->temporary);
     if (fd < 0) return -1;
     s->created = 1;
@@ -79,7 +83,7 @@ uint64_t hf_begin(const char *input, const char *output, int probe) {
     if (rc < 0 || !s->in->nb_streams || s->in->nb_streams > 32) goto fail;
     if (probe && avformat_find_stream_info(s->in, NULL) < 0) goto fail;
     s->packet = av_packet_alloc();
-    if (start_output(s, output, probe) < 0) goto fail;
+    if (!s->packet || start_output(s, output, probe) < 0) goto fail;
     return h;
 fail:
     hf_close(h);
@@ -161,9 +165,14 @@ int32_t hf_write(uint64_t h, int64_t pts) {
     return av_interleaved_write_frame(s->out, s->packet);
 }
 
-int32_t hf_finish(uint64_t h) {
-    Session *s = session(h);
-    if (av_write_trailer(s->out) < 0 || avio_closep(&s->out->pb) < 0) return -1;
+int hf_publish(Session *s) {
+    if (avio_closep(&s->out->pb) < 0) return -1;
     // Atomic, same-directory publication. An existing output wins the race.
     return link(s->temporary, s->destination);
+}
+
+int32_t hf_finish(uint64_t h) {
+    Session *s = session(h);
+    if (av_write_trailer(s->out) < 0) return -1;
+    return hf_publish(s);
 }

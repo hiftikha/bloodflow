@@ -1,0 +1,131 @@
+namespace hflow
+
+// Defaults select software H.264, CRF 20, veryfast.
+// A positive rate is in bits per second. Use crf = -1 for automatic quality.
+@repr(C) @derive(Copy)
+pub struct EncodeOptions {
+    codec: i32 = 0       // 0 H.264, 1 HEVC
+    hardware: i32 = 0
+    crf: i32 = -1
+    preset: i32 = 0      // 0 veryfast, 1 ultrafast, 2 fast, 3 medium, 4 slow
+    bitrate: i64 = 0
+    video_only: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+pub struct VideoStats {
+    decoded: i64 = 0
+    encoded: i64 = 0
+    hardware_frames: i64 = 0
+    width: i32 = 0
+    height: i32 = 0
+    audio_tracks: i32 = 0
+    subtitle_tracks: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct VideoInfo {
+    expected: i64 = 0
+    width: i32 = 0
+    height: i32 = 0
+    audio: i32 = 0
+    subtitles: i32 = 0
+}
+
+// read() feeds a single video packet. receive() exposes each decoded frame
+// until the decoder needs more input. The encoder follows the same protocol.
+// During flush, a zero return means the codec reached EOF.
+extern service CodecMedia {
+    fn open(input: std.ffi.CStr, output: std.ffi.CStr, mode: i32, options: EncodeOptions, mut info: VideoInfo) -> u64 = "hf_video_open"
+    fn read(handle: u64) -> i32 = "hf_video_read"
+    fn receive(handle: u64, mut pts: i64) -> i32 = "hf_video_receive"
+    fn submit(handle: u64, index: i64) -> i32 = "hf_video_submit"
+    fn flush(handle: u64) -> i32 = "hf_video_flush"
+    fn packet(handle: u64) -> i32 = "hf_video_packet"
+    fn publish(handle: u64) -> i32 = "hf_video_publish"
+    fn close(handle: u64) = "hf_video_close"
+}
+
+priv fn valid_options(o: EncodeOptions) -> bool {
+    o.codec >= 0 && o.codec <= 1 && o.hardware >= 0 && o.hardware <= 1 &&
+    o.video_only >= 0 && o.video_only <= 1 &&
+    o.crf >= -1 && o.crf <= 51 && o.preset >= 0 && o.preset <= 4 &&
+    o.bitrate >= 0 && o.bitrate <= 1000000000 &&
+    (o.bitrate == 0 || o.crf == -1) &&
+    (o.hardware == 0 || (o.crf == -1 && o.preset == 0))
+}
+
+priv fn drain_video(h: u64, mut stats: VideoStats) -> bool needs { CodecMedia } {
+    loop {
+        let status = CodecMedia.packet(h)
+        if status == 0 { return true }
+        if status < 0 || stats.encoded >= stats.decoded { return false }
+        stats.encoded += 1
+    }
+}
+
+priv fn complete_video(expected: i64, decoded: i64, encoded: i64, writing: bool) -> bool {
+    decoded > 0 && (expected == 0 || decoded == expected) &&
+        (if writing { encoded == decoded } else { encoded == 0 })
+}
+
+priv fn convert(input: std.ffi.CStr, output: std.ffi.CStr, mode: i32,
+                options: EncodeOptions, mut stats: VideoStats) -> i32 needs { CodecMedia } {
+    stats = VideoStats {}
+    if mode < 0 || mode > 3 || !valid_options(options) { return -1 }
+    let info = VideoInfo {}
+    let h = CodecMedia.open(input, output, mode, options, mut info)
+    if h == 0 { return -2 }
+    defer CodecMedia.close(h)
+    let writing = mode == 3
+    let result = VideoStats { width: info.width, height: info.height, audio_tracks: info.audio, subtitle_tracks: info.subtitles }
+    let previous: i64 = std.i64.MIN
+    loop {
+        let input_status = CodecMedia.read(h)
+        if input_status < 0 { return -2 }
+        // Also drain after the end marker. B-frames may arrive only then.
+        loop {
+            let pts: i64 = 0
+            let received = CodecMedia.receive(h, mut pts)
+            if received < 0 { return -2 }
+            if received == 0 { break }
+            if pts <= previous || (info.expected > 0 && result.decoded >= info.expected) { return -3 }
+            previous = pts
+            if received == 2 { result.hardware_frames += 1 }
+            if CodecMedia.submit(h, result.decoded) != 0 { return -2 }
+            result.decoded += 1
+            if writing && !drain_video(h, mut result) { return -2 }
+        }
+        if input_status == 0 { break }
+    }
+    if writing {
+        if CodecMedia.flush(h) != 0 || !drain_video(h, mut result) { return -2 }
+    }
+    if !complete_video(info.expected, result.decoded, result.encoded, writing) { return -3 }
+    if CodecMedia.publish(h) != 0 { return -2 }
+    stats = result
+    1
+}
+
+// Decode modes: 0 validate without saving pixels, 1 YUV4MPEG2, 2 raw yuv420p.
+pub fn decode(input: std.ffi.CStr, output: std.ffi.CStr, mode: i32, hardware: i32, mut stats: VideoStats) -> i32 needs { CodecMedia } {
+    if mode == 3 {
+        stats = VideoStats {}
+        return -1
+    }
+    convert(input, output, mode, EncodeOptions { hardware }, mut stats)
+}
+
+pub fn encode(input: std.ffi.CStr, output: std.ffi.CStr, options: EncodeOptions, mut stats: VideoStats) -> i32 needs { CodecMedia } {
+    convert(input, output, 3, options, mut stats)
+}
+
+@export("hflow_decode")
+pub fn export_decode(input: std.ffi.CStr, output: std.ffi.CStr, mode: i32, hardware: i32, mut stats: VideoStats) -> i32 needs { CodecMedia } {
+    decode(input, output, mode, hardware, mut stats)
+}
+
+@export("hflow_encode")
+pub fn export_encode(input: std.ffi.CStr, output: std.ffi.CStr, options: EncodeOptions, mut stats: VideoStats) -> i32 needs { CodecMedia } {
+    encode(input, output, options, mut stats)
+}

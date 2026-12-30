@@ -3,20 +3,25 @@
   <p class="lead">a video editing library built in <a class="stamp" href="https://blood-lang.org/">Blood</a>.<br>
     make <a class="stamp" href="/bloodflow/guide.html#smart-cuts">frame-accurate cuts</a>. export <a class="stamp" href="#benchmarks">100 clips</a> at once.<br>
     move one cut and <a class="stamp" href="#revisions">reuse unchanged frames</a>.</p>
-  <p class="requirements">experimental. Apple silicon · macOS · H.264 MP4 · FFmpeg.</p>
+  <p class="requirements">experimental. Apple silicon · macOS · <a href="/bloodflow/workflows.html#encode-and-decode">H.264 and HEVC codecs</a>.</p>
   <div class="setup" id="get-started">
     <div class="options" role="group" aria-label="Get started">
       <button data-pick="terminal" aria-pressed="true">terminal</button>
+      <button data-pick="source" aria-pressed="false">source</button>
       <button data-pick="agent" aria-pressed="false">agent</button>
-      <a href="/bloodflow/guide.html">read the guide <span aria-hidden="true">→</span></a>
+      <a href="/bloodflow/guide.html">guide <span aria-hidden="true">→</span></a>
     </div>
     <div data-page="terminal">
+      <pre><code>brew install hiftikha/tap/bloodflow
+bloodflow --version</code></pre>
+    </div>
+    <div data-page="source" hidden>
       <pre><code>brew install ffmpeg
 git clone https://github.com/<wbr>hiftikha/bloodflow.git
 cd bloodflow &amp;&amp; make setup &amp;&amp; make example</code></pre>
     </div>
     <div data-page="agent" hidden>
-      <pre><code>Set up https://github.com/hiftikha/bloodflow on this Mac. Read the guide, run make example and make revise-example, then report the frame counts.</code></pre>
+      <pre><code>Install Bloodflow on this Mac with brew install hiftikha/tap/bloodflow. Check the version, encode a short test clip and verify it with bloodflow decode.</code></pre>
     </div>
   </div>
 </header>
@@ -76,21 +81,27 @@ cd bloodflow &amp;&amp; make setup &amp;&amp; make example</code></pre>
 </section>
 <section class="band" id="examples">
   <div class="rail">
-    <h2>try a cut</h2>
-    <p>Keep two four-second moments from the fixture created by <code>make example</code>. Each start is included. Each end is excluded.</p>
-    <a class="action" href="/bloodflow/workflows.html">more workflows →</a>
+    <h2>try it</h2>
+    <p>Encode a video on Apple silicon and check every frame. For a two-shot edit, choose one of the cut examples.</p>
+    <a class="action" href="/bloodflow/workflows.html#encode-and-decode">codec options →</a>
   </div>
   <div class="examples">
-    <div class="options" role="group" aria-label="Code language">
-      <button data-pick="cli" aria-pressed="true">CLI</button>
+    <div class="options" role="group" aria-label="Example">
+      <button data-pick="codecs" aria-pressed="true">encode</button>
+      <button data-pick="cli" aria-pressed="false">cut</button>
       <button data-pick="blood" aria-pressed="false">Blood</button>
       <button data-pick="python" aria-pressed="false">Python</button>
       <button data-pick="ts" aria-pressed="false">TypeScript</button>
     </div>
-    <div data-page="cli">
-      <pre><code>build/bloodflow trim .work/reordered.mp4 moments.mp4 \
+    <div data-page="codecs">
+      <pre><code>bloodflow encode input.mov output.mp4 --hardware --bitrate 6M
+bloodflow decode output.mp4</code></pre>
+      <p class="quiet">Use a local SDR video and a new output path. The first command encodes H.264 with VideoToolbox. The second checks frame order and counts without writing pixels.</p>
+    </div>
+    <div data-page="cli" hidden>
+      <pre><code>bloodflow trim input.mp4 moments.mp4 \
   500 4500 7500 11500</code></pre>
-      <p class="quiet">Run from the checkout. Give each edit a new output path. The automatic CLI tries packet copy, smart cutting and a checked FFmpeg fallback for supported media.</p>
+      <p class="quiet">Keep two four-second moments. Times are in milliseconds. The automatic CLI tries packet copy, smart cutting and a checked FFmpeg fallback for supported media.</p>
     </div>
     <div data-page="blood" hidden>
       <pre><code>let rc = hflow.Cutter.keep(input, output, [
@@ -123,6 +134,7 @@ await editor.trim(".work/reordered.mp4", "moments.mp4", [
     <p>The native cutter targets indexed H.264 MP4 files with AAC audio and optional MP4 timed text. Test your media before shipping.</p>
   </div>
   <div class="index-links">
+    <a href="/bloodflow/workflows.html#encode-and-decode"><strong>encode and decode →</strong><span>VideoToolbox, x264, x265, audio and frame export</span></a>
     <a href="/bloodflow/guide.html"><strong>library guide →</strong><span>packet copying, smart cuts, providers and limits</span></a>
     <a href="/bloodflow/workflows.html"><strong>editing workflows →</strong><span>captions, silence removal, batch exports and clients</span></a>
     <a href="/bloodflow/benchmarks.html"><strong>measurements →</strong><span>all timings, memory, VMAF scores and raw trials</span></a>

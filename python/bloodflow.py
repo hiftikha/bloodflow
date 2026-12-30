@@ -41,6 +41,34 @@ def trim(source, output, ranges):
         [executable(), "trim", source, output, *bounds(ranges)]))
 
 
+def _video(command, source, output, options):
+    paths = [os.fspath(source)]
+    if output is not None:
+        paths.append(os.fspath(output))
+    if any(p in ("-", b"-") for p in paths):
+        raise ValueError("Use the CLI for pixel pipes")
+    return json.loads(subprocess.check_output([executable(), command, *options, "--", *paths]))
+
+
+def encode(source, output, *, codec="h264", hardware=False, crf=None, preset=None,
+           bitrate=None, video_only=False):
+    """Encode a complete local video to a new MP4. Return the measured frame counts."""
+    options = ["--codec", codec]
+    if hardware:
+        options.append("--hardware")
+    if video_only:
+        options.append("--video-only")
+    for flag, value in (("--crf", crf), ("--preset", preset), ("--bitrate", bitrate)):
+        if value is not None:
+            options.extend([flag, str(value)])
+    return _video("encode", source, output, options)
+
+
+def decode(source, output=None, *, hardware=False):
+    """Check every picture or save decoded pixels to a new .y4m or .yuv file."""
+    return _video("decode", source, output, ["--hardware"] if hardware else [])
+
+
 def split(source, directory, ranges):
     """Write clip-0.mp4, clip-1.mp4, etc. Requires exact packet boundaries."""
     subprocess.run([executable(), "split", source, directory, *bounds(ranges, adjacent=True)], check=True)

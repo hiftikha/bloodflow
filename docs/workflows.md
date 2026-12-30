@@ -1,8 +1,75 @@
-# Editing with Bloodflow
+# Encoding and editing with Bloodflow
 
-These commands use the current source build. Run `make setup` and `make example` from the checkout. The examples below assume `build` is on your PATH. The v0.1.0 tag predates the session, caption support, client libraries and automatic commands.
+On an Apple silicon Mac with Homebrew, run `brew install hiftikha/tap/bloodflow`. Homebrew manages the FFmpeg libraries and Python helper. Run `bloodflow --version` to check the install. For the sample files under `.work`, follow the [source instructions](../README.md#build-from-source).
+
+## Encode and decode
+
+Convert a local video to H.264 and verify that every frame in the new MP4 decodes. Use a fresh destination for each command.
+
+```sh
+bloodflow encode input.mov output.mp4
+bloodflow decode output.mp4
+```
+
+With no output path, `decode` reads the video frames, checks presentation order and compares the frame count to the container’s count when available. It prints JSON with dimensions and counters. This checks the video stream only. It does not assess visual quality or validate audio. A source with no declared frame count can end early without a detectable error.
+
+### Choose an encoder
+
+```sh
+bloodflow encode input.mov phone.mp4 --hardware --bitrate 6M
+bloodflow encode input.mov archive.mp4 --codec hevc --crf 22 --preset medium
+bloodflow encode -i input.mov -c:v libx264 -crf 18 preview.mp4
+```
+
+| Option | Effect |
+|---|---|
+| `--codec h264` or `--codec hevc` | Software x264 by default. Select HEVC for x265. The MP4 uses the `hvc1` tag for HEVC. |
+| `--crf 0…51` | Software quality setting. The default is 20. Lower values favor quality. x264 at 0 preserves the 8-bit 4:2:0 pixels sent to it. |
+| `--preset` | Choose `ultrafast`, `veryfast` (default), `fast`, `medium` or `slow` for software encoding. |
+| `--bitrate 6M` | Target 6,000,000 bits per second. Accepts an integer in bits per second or a `k` or `M` suffix. Choose bitrate or CRF, never both. |
+| `--hardware` | Require a VideoToolbox encoder. Omit CRF and preset. The default target is four bits per second per pixel, limited to 1–80 Mbps. |
+| `--video-only` | Drop every other track, including all audio and captions. |
+
+The [Blood driver](../src/codec.blood) drains delayed pictures, checks timestamps and counts output packets. The [native adapter](../native/codec.c) calls the linked FFmpeg libraries in the same process. `bloodflow encode` accepts a small set of familiar FFmpeg options. For filters, custom stream maps or other FFmpeg syntax, `bloodflow -i …` forwards arguments to the installed `ffmpeg` executable.
+
+With `--hardware`, compatible 8-bit 4:2:0 H.264 and HEVC sources pass VideoToolbox pixel buffers straight to the encoder. The JSON field `hardware_frames` counts frames returned by that decoder. Other sources use software decoding before hardware encoding. For a hardware-only decode check, use `bloodflow decode input.mp4 --hardware`. Unsupported inputs fail that check.
+
+### Export frames or use a pipe
+
+```sh
+bloodflow decode input.mp4 frames.y4m
+bloodflow decode input.mp4 frames.yuv
+bloodflow encode frames.y4m restored.mp4
+bloodflow decode input.mp4 - | bloodflow encode - silent.mp4 --codec hevc
+```
+
+Y4M stores dimensions, pixel layout and a constant frame rate. Raw `.yuv` contains tightly packed 8-bit Y, U and V planes in presentation order, with no header or timestamps. Both formats keep the stored orientation and omit sound. For variable frame rates, encode the original directly to keep presentation times. A Y4M export refuses irregular timestamps. Use `--format raw` with `-` for raw pixels on stdout. The report goes to stderr when streaming pixels. Enable `set -o pipefail` in your shell to catch upstream failures. Bytes already sent down a pipe cannot be recalled.
+
+### Supported media
+
+- Use local MP4, MOV, Matroska, WebM or Y4M files with a single video track. Standard input accepts Y4M. Software decoding depends on the installed FFmpeg decoders. The tests include H.264, HEVC, ProRes and VP9.
+- MP4 encoding and pixel export target progressive SDR video with even dimensions. Higher bit depths and other chroma layouts are converted to 8-bit 4:2:0. MP4 keeps the display rotation. Keep the source for HDR, chapters and other metadata.
+- AAC and MP4 timed text are copied. Other decodable audio such as PCM or Opus is converted to AAC when its sample rate, layout and timestamps are supported. The converter accepts up to eight channels and requires continuous samples. Unsupported extra tracks fail the encode unless you choose `--video-only`.
+- File outputs appear only after successful completion. Choose a new path on a filesystem that supports hard links. Decoded frames can be large. For a conversion with sound and timestamps, use `encode` directly.
+
+### Call the library directly
+
+The [Blood example](../examples/swap/src/codec.blood) calls `hflow.encode` and `hflow.decode` inside `provide { std.sys.Host, std.mem.Arena, hflow.CodecMedia }`. With the repository set up, run `make build/codec-demo` and `build/codec-demo input.mov checked.mp4`. See [package permissions](../README.md#use-it-in-blood) to add the library to another project.
+
+Build the [C example](../examples/codec.c) from the checkout against the installed Homebrew library.
+
+```sh
+prefix="$(brew --prefix bloodflow)"
+cc examples/codec.c -I"$prefix/include" -L"$prefix/lib" \
+  -Wl,-rpath,"$prefix/lib" -lhflow -o codec
+./codec input.mov from-c.mp4
+```
+
+In C, initialize `hflow_EncodeOptions options = {.crf = -1}` for defaults. Zero selects CRF 0. Set `codec = 1` for HEVC or `hardware = 1` for VideoToolbox. For `hflow_decode`, mode 0 takes an empty output string and checks the video, 1 writes Y4M and 2 writes raw pixels. The fourth argument selects software (0) or hardware (1) decoding. Both calls return 1 on success. Only read the statistics after success.
 
 ## Choose a cut
+
+These examples use `.work/reordered.mp4` from `make example`. With Homebrew, substitute your own local file and skip the PATH change.
 
 ```sh
 export PATH="$PWD/build:$PATH"
@@ -71,6 +138,8 @@ The [Python module](../python/bloodflow.py) and [Node module](../node/bloodflow.
 ```python
 import bloodflow as bf
 
+print(bf.encode("camera.mov", "episode.mp4", hardware=True, bitrate="6M"))
+print(bf.decode("episode.mp4"))
 print(bf.trim("episode.mp4", "intro.mp4", [(2000, 8700)]))
 print(bf.speech_ranges("episode.mp4"))
 bf.every("episode.mp4", "chapters", 60000)
@@ -79,12 +148,16 @@ bf.every("episode.mp4", "chapters", 60000)
 ```js
 import { bloodflow } from "./node/bloodflow.mjs"
 
-const editor = bloodflow("build/bloodflow")
+const editor = bloodflow() // Finds the installed CLI on PATH.
+console.log(await editor.encode("camera.mov", "interview.mp4", { crf: 18 }))
+console.log(await editor.decode("interview.mp4"))
 const ranges = await editor.speechRanges("interview.mp4")
 if (ranges.length) console.log(await editor.trim("interview.mp4", "speech.mp4", ranges))
 ```
 
 ## Verify locally
+
+Run `make codec-test` for just the codec suite. It hides executables from the native commands, checks pixel bytes against FFmpeg and compares source timestamps with both FFmpeg and Apple’s AVFoundation. To exercise a Homebrew installation, run `BLOODFLOW_BIN="$(command -v bloodflow)" make codec-test` from a configured checkout.
 
 ```sh
 make test

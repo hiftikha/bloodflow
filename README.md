@@ -4,14 +4,14 @@
 
 **Cut video in Blood. Keep the good parts.**
 
-[Docs](https://notfortext.com/bloodflow) · [Get started](#get-started) · [Examples](#examples) · [Benchmarks](#benchmarks) · [Blood](https://blood-lang.org)
+[Docs](https://notfortext.com/bloodflow) · [Install](#get-started) · [Encode and decode](docs/workflows.md#encode-and-decode) · [Examples](#examples) · [Benchmarks](#benchmarks) · [Blood](https://blood-lang.org)
 
 </div>
 
 > [!WARNING]
-> Bloodflow is experimental. The native cutter targets Apple Silicon Macs and indexed H.264 MP4 files. Test your footage and playback devices before relying on it.
+> Bloodflow is experimental and targets Apple silicon Macs. The native cutter requires indexed H.264 MP4 files. Full-file encoding and decoding support additional formats. Test your footage and playback devices before relying on it.
 
-Bloodflow turns time ranges into video clips. Keep three moments from an interview in one highlight, or export twenty separate replays in a single process.
+Bloodflow is a video library and CLI built in Blood. Encode H.264 or HEVC, inspect decoded frames, or turn three moments from an interview into a single highlight.
 
 <a href="https://notfortext.com/bloodflow#benchmarks">
   <picture>
@@ -34,6 +34,7 @@ Less liquid means less time or peak process memory within each pair. [Try the in
 
 </details>
 
+- **Encode and decode.** Stream frames through FFmpeg’s linked libraries in one process. Use Apple VideoToolbox for hardware acceleration, or choose x264 or x265 for software encoding.
 - **Lossless cuts.** Copy the original video and AAC packets when every track lines up. Bloodflow checks each range and rebuilds the timeline.
 - **Frame-accurate cuts.** Start between keyframes. The smart cutter copies independently decodable sections and re-encodes the video boundaries that need it.
 - **One call, five providers.** Choose automatic native routing, packet copying, smart cutting, FFmpeg or FFTurbo at the application boundary. Your edit function stays the same.
@@ -43,7 +44,34 @@ Less liquid means less time or peak process memory within each pair. [Try the in
 
 ## Get started
 
-On an Apple Silicon Mac with Xcode Command Line Tools and [Homebrew](https://brew.sh), run the following.
+On an Apple silicon Mac running macOS 15 or later with [Homebrew](https://brew.sh), install Bloodflow from the [project tap](https://github.com/hiftikha/homebrew-tap).
+
+```sh
+brew install hiftikha/tap/bloodflow
+bloodflow --version
+```
+
+Homebrew installs FFmpeg and Python as dependencies. You can keep using `ffmpeg` alongside `bloodflow`. There’s no separate Blood compiler setup for CLI users.
+
+With a local SDR video, create an H.264 MP4 using Apple’s hardware encoder and check every video frame in the result.
+
+```sh
+bloodflow encode input.mov output.mp4 --hardware --bitrate 6M
+bloodflow decode output.mp4
+```
+
+For software HEVC or a file of decoded frames, try these commands. Choose a fresh filename for every output.
+
+```sh
+bloodflow encode input.mov hevc.mp4 --codec hevc --crf 24
+bloodflow decode output.mp4 frames.y4m
+```
+
+`encode` and `decode` run inside Bloodflow. Ordinary `bloodflow -i …` commands still run the installed FFmpeg. See [formats, audio handling, pipes and code examples](docs/workflows.md#encode-and-decode). The benchmark charts below measure editing workloads.
+
+### Build from source
+
+To run the repository examples or work on the library, install the Xcode Command Line Tools and run these commands.
 
 ```sh
 brew install ffmpeg
@@ -83,7 +111,7 @@ On the synthetic 1080p fixture, the revision reused 608 frames and encoded 16. R
 
 ### Let Bloodflow choose
 
-These commands use the current source checkout. They require Python 3 for clock syntax, silence detection and the optional fallback. The v0.1.0 tag contains the original strict and smart commands.
+These examples use the fixture from `make example`. With Homebrew, replace `build/bloodflow` with `bloodflow` and use your own input file.
 
 ```sh
 build/bloodflow trim .work/reordered.mp4 intro.mp4 --from 00:00.500 --to 00:04.500
@@ -125,14 +153,15 @@ The [batch example](examples/swap/src/split.blood) calls `hflow.split(input, out
 
 ### Use it in Blood
 
-For the original four providers, add the tagged library to an existing Blood project and commit the resulting lockfile. The new `Cutter.Auto` and `split_native` APIs require the current source checkout.
+Add the tagged library to an existing Blood project and commit the resulting lockfile. The [codec example](examples/swap/src/codec.blood) encodes an MP4 and independently decodes it to verify the output frame count.
 
 ```sh
-blood pkg add github:hiftikha/bloodflow@v0.1.0 --name hflow --allow-ffi \
-  --allow-callback hflow_cut --allow-callback hflow_smart --caps Process
+blood pkg add github:hiftikha/bloodflow@v0.2.0 --name hflow --allow-ffi \
+  --allow-callback hflow_cut --allow-callback hflow_smart \
+  --allow-callback hflow_encode --allow-callback hflow_decode --caps Process
 ```
 
-The package name is `hflow`. It links native code, exports two C functions, and includes providers that run external commands. Review the [manifest](package.blood) and [provider implementations](src/backends.blood) before granting those permissions.
+The package name is `hflow`. It links native code, exports four C functions and includes providers that run external commands. Review the [manifest](package.blood) and [provider implementations](src/backends.blood) before granting those permissions.
 
 ```rust
 priv fn edit(input: str, output: str) -> u8 needs { hflow.Cutter } fails { std.sys.IoError, std.Malformed } {
@@ -151,7 +180,7 @@ provide { hflow.Media, std.mem.Arena, hflow.Cutter.Native } {
 
 | Provider | How it runs |
 |---|---|
-| `Cutter.Auto` | In-process copy with smart retry, no child process (current source) |
+| `Cutter.Auto` | In-process copy with smart retry, no child process |
 | `Cutter.Native` | In-process packet copy with strict boundary checks |
 | `Cutter.Smart` | In-process frame selection with partial re-encoding |
 | `Cutter.FFmpeg` | Installed FFmpeg using a concat manifest and stream copy |
@@ -161,7 +190,7 @@ Use aligned ranges to compare all five. The external tools retain their own roun
 
 ### Call it from C
 
-`make` builds `build/libhflow.dylib` and `build/hflow.h`. The [CLI](native/cli.c) is a working C client. The [guide](docs/guide.md#swap-providers-in-blood) covers argument counts, return codes and the shared library.
+Homebrew installs `include/hflow.h` and `lib/libhflow.dylib` under `$(brew --prefix bloodflow)`. A source build places both in `build/`. See the [C codec example](docs/workflows.md#call-the-library-directly), [CLI](native/cli.c) and [guide](docs/guide.md#swap-providers-in-blood).
 
 ## Benchmarks
 
@@ -279,6 +308,7 @@ Run `make charts` to rebuild the [SVG graphs](docs/assets/benchmarks/) from the 
 ```sh
 brew install pkgconf davidondrej/tap/ffturbo
 make test
+make codec-test  # Just the encode and decode checks
 make split-bench
 make workflows-bench
 make uhd-bench
@@ -291,7 +321,7 @@ The tests check packet hashes, timing, frame selection, audio alignment, error h
 
 | Directory | Contents |
 |---|---|
-| [src](src/) | Blood edit planner, packet cursor, batch API and providers |
+| [src](src/) | Blood codec driver, edit planner, packet cursor, batch API and providers |
 | [native](native/) | FFmpeg adapter, codecs, worker queues and CLI |
 | [python](python/bloodflow.py) and [node](node/bloodflow.mjs) | CLI clients and TypeScript declarations |
 | [examples](examples/swap/src/) | Runnable Blood programs |

@@ -118,6 +118,12 @@ def main():
         assert json.loads(run(TOOL, "trim", "cut.mp4", dst, "--from", "00:03.2",
                               "--to", "00:06.400")) == {"engine": "copy"}
         check_cut(src, dst, spans[:1])
+        rendered = tmp / "native HEVC.mp4"
+        counts = bf.encode(dst, rendered, codec="hevc", hardware=True, bitrate="5M")
+        assert counts["encoded"] == counts["hardware_frames"] == 96
+        assert bf.decode(rendered)["decoded"] == 96
+        assert bf.decode(rendered, hardware=True)["hardware_frames"] == 96
+        print("Python HEVC encode, software decode and hardware decode passed")
         bf.split("cut.mp4", tmp, spans)
         for i, span in enumerate(spans):
             check_cut(src, tmp / f"clip-{i}.mp4", [span])

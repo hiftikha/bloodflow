@@ -1,13 +1,13 @@
 Package {
     name: "hflow"
     ffi: Ffi {
-        symbols: ["hf_*", "hflow_cut", "hflow_smart"]
+        symbols: ["hf_*", "hflow_cut", "hflow_smart", "hflow_decode", "hflow_encode"]
         macos: Link {
-            c_sources: ["native/av.c", "native/smart.c"]
+            c_sources: ["native/av.c", "native/smart.c", "native/codec.c"]
             c_flags: ["-I/opt/homebrew/include"]
             ld_flags: ["-L/opt/homebrew/lib"]
             frameworks: ["VideoToolbox", "CoreMedia", "CoreVideo", "CoreFoundation"]
-            libs: ["avformat", "avcodec", "avutil"]
+            libs: ["avformat", "avcodec", "swscale", "swresample", "avutil"]
         }
     }
 }

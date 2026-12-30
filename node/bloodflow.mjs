@@ -26,7 +26,23 @@ export function bloodflow(binary = "bloodflow") {
     const { stdout } = await run(binary, args);
     return JSON.parse(stdout);
   }
+  async function video(command, paths, options) {
+    if (paths.includes("-")) throw new RangeError("Use the CLI for pixel pipes");
+    return json(command, ...options, "--", ...paths);
+  }
   return {
+    encode(input, output, { codec = "h264", hardware, crf, preset, bitrate, videoOnly } = {}) {
+      const options = ["--codec", codec];
+      if (hardware) options.push("--hardware");
+      if (videoOnly) options.push("--video-only");
+      if (crf !== undefined) options.push("--crf", String(crf));
+      if (preset !== undefined) options.push("--preset", preset);
+      if (bitrate !== undefined) options.push("--bitrate", String(bitrate));
+      return video("encode", [input, output], options);
+    },
+    decode(input, output, { hardware } = {}) {
+      return video("decode", output === undefined ? [input] : [input, output], hardware ? ["--hardware"] : []);
+    },
     trim: (input, output, ranges) => json("trim", input, output, ...bounds(ranges)),
     async split(input, directory, ranges) {
       await run(binary, ["split", input, directory, ...bounds(ranges, true)]);

@@ -1,0 +1,20 @@
+namespace swap.codec
+
+// Encode and independently read the new MP4 without spawning an external CLI.
+pub fn main() -> u8 fails { std.Malformed, std.sys.IoError } {
+    provide { std.sys.Host, std.mem.Arena, hflow.CodecMedia } {
+        let args = std.os.args()
+        if args.len() != 2 { return 2 }
+        let src = std.ffi.CStr.from_str(args[0])?
+        let dst = std.ffi.CStr.from_str(args[1])?
+        let options = hflow.EncodeOptions { crf: 18 }
+        let written = hflow.VideoStats {}
+        if hflow.encode(src, dst, options, mut written) != 1 { return 1 }
+        let read = hflow.VideoStats {}
+        let empty = std.ffi.CStr.from_str("")?
+        if hflow.decode(dst, empty, 0, 0, mut read) != 1 { return 1 }
+        if written.encoded != read.decoded { return 1 }
+        std.sys.Stdio.write_out(std.bytes.of_str("Verified ${read.decoded} frames.\n"))?
+        0
+    }
+}

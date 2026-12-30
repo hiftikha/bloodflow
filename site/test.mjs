@@ -126,7 +126,7 @@ async function controls(browser) {
     assert.equal(await page.locator('.timeline').getAttribute('data-state'), mode)
     assert.ok(await page.locator('[data-page="' + mode + '"]').isVisible())
   }
-  for (const option of ['blood', 'python', 'ts', 'cli', 'agent', 'terminal']) {
+  for (const option of ['blood', 'python', 'ts', 'cli', 'codecs', 'source', 'agent', 'terminal']) {
     await page.locator('[data-pick="' + option + '"]').click()
     const panel = page.locator('[data-page="' + option + '"]')
     await panel.locator('.copy').click()
@@ -151,7 +151,8 @@ async function fallback(browser) {
   const staticPage = await open(browser, {javaScriptEnabled: false})
   await staticPage.goto(base + '#benchmarks')
   assert.equal(await staticPage.locator('.specimen:visible').count(), 4)
-  assert.ok((await staticPage.locator('.setup').textContent()).includes('make example'))
+  assert.ok((await staticPage.locator('.setup').innerText()).includes('brew install hiftikha/tap/bloodflow'))
+  assert.ok((await staticPage.locator('#examples').innerText()).includes('bloodflow decode output.mp4'))
   await staticPage.close()
   console.log('Direct FFTurbo links, WebGL fallback and server-rendered content')
 }

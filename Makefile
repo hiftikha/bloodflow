@@ -1,6 +1,6 @@
 BLOOD ?= $(CURDIR)/.local/blood/blood
 export BLOOD
-SOURCES = workspace.blood package.blood $(wildcard src/*.blood native/*.h) native/av.c native/smart.c
+SOURCES = workspace.blood package.blood $(wildcard src/*.blood native/*.h) native/av.c native/smart.c native/codec.c
 
 .PHONY: all test fixtures bench upstream setup bitrate
 all: build/bloodflow
@@ -31,8 +31,8 @@ build/libhflow.dylib: $(SOURCES)
 	mkdir -p build
 	$(BLOOD) build hflow --release --emit cdylib --emit-header build/hflow.h -o $@
 
-build/hflow: build/libhflow.dylib native/cli.c
-	$(CC) -O3 -Wall -Wextra -Ibuild native/cli.c -Lbuild -lhflow -Wl,-rpath,@loader_path -o $@
+build/hflow: build/libhflow.dylib native/cli.c VERSION
+	$(CC) -O3 -Wall -Wextra -DBLOODFLOW_VERSION='"$(shell cat VERSION)"' -Ibuild native/cli.c -Lbuild -lhflow -Wl,-rpath,@loader_path -o $@
 
 fixtures: .work/long.mp4
 
@@ -43,6 +43,13 @@ fixtures: .work/long.mp4
 .work/long.mp4: .work/fixtures.stamp scripts/long.sh
 	bash scripts/long.sh
 
+build/codec-demo: $(SOURCES) examples/swap/package.blood examples/swap/src/codec.blood
+	mkdir -p build
+	$(BLOOD) build swap.codec.main --release -o $@
+
+build/codec-c: examples/codec.c build/libhflow.dylib
+	$(CC) -O2 -Wall -Wextra -Ibuild $< -Lbuild -lhflow -Wl,-rpath,@loader_path -o $@
+
 build/demo: $(SOURCES) examples/swap/package.blood examples/swap/src/main.blood
 	mkdir -p build
 	$(BLOOD) build swap.main --release -o $@
@@ -51,7 +58,7 @@ build/decode: tests/decode.swift
 	mkdir -p build
 	swiftc -suppress-warnings $< -o $@
 
-test: all build/demo build/decode .work/fixtures.stamp .work/reordered.mp4
+test: all build/demo build/codec-demo build/codec-c build/decode .work/fixtures.stamp .work/reordered.mp4
 	$(BLOOD) lint
 	$(BLOOD) test
 	$(BLOOD) test --release
@@ -59,9 +66,14 @@ test: all build/demo build/decode .work/fixtures.stamp .work/reordered.mp4
 	python3 tests/check.py
 	python3 tests/smart.py
 	python3 tests/workflows.py
+	python3 tests/codecs.py
+
+.PHONY: codec-test
+codec-test: all build/codec-demo build/codec-c build/decode
+	python3 tests/codecs.py
 
 build/control: tests/control.c native/cli.c build/libhflow.dylib
-	$(CC) -O3 -Wall -Wextra -Ibuild native/cli.c tests/control.c $$(pkg-config --cflags --libs libavformat libavcodec libavutil) -o $@
+	$(CC) -O3 -Wall -Wextra -DHF_CONTROL -Ibuild native/cli.c tests/control.c $$(pkg-config --cflags --libs libavformat libavcodec libavutil) -o $@
 
 bench: all build/control build/decode fixtures
 	mkdir -p results
@@ -111,8 +123,11 @@ build/bloodflow.py: python/bloodflow.py
 PREFIX ?= /usr/local
 .PHONY: install
 install: all
-	install -d "$(DESTDIR)$(PREFIX)/libexec/bloodflow" "$(DESTDIR)$(PREFIX)/bin"
+	install -d "$(DESTDIR)$(PREFIX)/libexec/bloodflow" "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/include" "$(DESTDIR)$(PREFIX)/lib"
 	install -m 755 build/bloodflow build/bloodflow-session build/bloodflow.py build/libhflow.dylib "$(DESTDIR)$(PREFIX)/libexec/bloodflow/"
+	install -m 644 build/hflow.h "$(DESTDIR)$(PREFIX)/include/"
+	@test "$$(readlink "$(DESTDIR)$(PREFIX)/lib/libhflow.dylib")" = ../libexec/bloodflow/libhflow.dylib || \
+	    ln -s ../libexec/bloodflow/libhflow.dylib "$(DESTDIR)$(PREFIX)/lib/libhflow.dylib"
 	@test "$$(readlink "$(DESTDIR)$(PREFIX)/bin/bloodflow")" = ../libexec/bloodflow/bloodflow || \
 	    ln -s ../libexec/bloodflow/bloodflow "$(DESTDIR)$(PREFIX)/bin/bloodflow"
 

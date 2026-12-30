@@ -1,0 +1,26 @@
+namespace hflow
+
+test "reject ambiguous quality settings before opening a file" {
+    assert valid_options(EncodeOptions {})
+    assert valid_options(EncodeOptions { crf: 0 })
+    assert valid_options(EncodeOptions { hardware: 1, bitrate: 6000000, codec: 1 })
+    assert !valid_options(EncodeOptions { crf: 20, bitrate: 1000 })
+    assert !valid_options(EncodeOptions { hardware: 1, preset: 2 })
+    assert !valid_options(EncodeOptions { hardware: 1, crf: 17 })
+    assert !valid_options(EncodeOptions { codec: 2 })
+    assert !valid_options(EncodeOptions { preset: 5 })
+    assert !valid_options(EncodeOptions { crf: 52 })
+    assert !valid_options(EncodeOptions { video_only: 2 })
+}
+
+test "a partial decode or missing delayed packet cannot publish" (seed: u64, mut t: std.Tape) {
+    let n = t.pick(1000000).to_i64() + 1
+    assert complete_video(n, n, n, true)
+    assert complete_video(0, n, n, true)
+    assert complete_video(n, n, 0, false)
+    assert !complete_video(0, 0, 0, false)
+    assert !complete_video(n, n, n - 1, true)
+    assert !complete_video(n, n + 1, n + 1, true)
+    assert !complete_video(n, n - 1, 0, false)
+    assert !complete_video(n, n, 1, false)
+}

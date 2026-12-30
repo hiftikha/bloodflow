@@ -1,8 +1,8 @@
 # Bloodflow guide
 
-**Use `cut` for lossless packet-aligned edits. Choose `smart` for frame-accurate H.264 cuts, including B-frames.** Both run in the same library. See the [quick start](../README.md#get-started) for the supported platform and a self-contained example. The CLI is available as both `build/bloodflow` and `build/hflow`.
+**Use `cut` for lossless packet-aligned edits. Choose `smart` for frame-accurate H.264 cuts, including B-frames.** Both run in the same library. See the [quick start](../README.md#get-started) for the supported platform and a self-contained example. Homebrew installs the CLI as `bloodflow`. A checkout also provides `build/bloodflow` and `build/hflow`.
 
-See [editing workflows](workflows.md) for automatic routing, captioned cuts, Python, TypeScript and repeat exports.
+Use [encode and decode](workflows.md#encode-and-decode) to transcode a complete video, check playback frames or export pixels. See [editing workflows](workflows.md) for automatic routing, captioned cuts, Python, TypeScript and repeat exports.
 
 ## Lossless results
 
@@ -65,9 +65,11 @@ build/demo ffmpeg .work/cut.mp4 ffmpeg.mp4
 build/demo turbo  .work/cut.mp4 turbo.mp4
 ```
 
-Use preverified packet-aligned intervals with the two process providers. They inherit their tools' rounding, error handling and output behavior. FFmpeg receives an ffconcat manifest over stdin. FFTurbo receives `--fast-cut --audio copy`. The test runs all providers on the same fixture and compares each against the input. The two in-process providers use `std.mem.Arena` with either `hflow.Media` or `hflow.SmartMedia`. For frame-accurate edits use `provide { hflow.SmartMedia, std.mem.Arena, hflow.Cutter.Smart }` around the same call. The two external providers require host process access. For a Git dependency, grant process access for the external providers, FFI for the native adapter and the two exported C callbacks. See the [package installation instructions](../README.md#use-it-in-blood).
+Use preverified packet-aligned intervals with the two process providers. They inherit their tools' rounding, error handling and output behavior. FFmpeg receives an ffconcat manifest over stdin. FFTurbo receives `--fast-cut --audio copy`. The test runs all providers on the same fixture and compares each against the input. The three in-process providers use `std.mem.Arena` with `hflow.Media`, `hflow.SmartMedia` or both. For frame-accurate edits use `provide { hflow.SmartMedia, std.mem.Arena, hflow.Cutter.Smart }` around the same call. The two external providers require host process access. For a Git dependency, grant process access for the external providers, FFI for the native adapter and the four exported C callbacks. See the [package installation instructions](../README.md#use-it-in-blood).
 
-For other languages, `make` generates `build/libhflow.dylib` and `build/hflow.h`. The exported `hflow_cut(input, output, keep_ms, count)` takes two NUL-terminated paths and an array of signed 64-bit millisecond values. Count is the number of values, twice the interval count. The second export, `hflow_smart(input, output, keep_ms, count, &stats)`, writes the three video counters to an `hflow_CutStats` struct. Return codes are 1 for success, −1 for invalid or inexact edits, −2 for unsupported input or I/O failure, and 0 for a Blood runtime trap. The header describes pointer and thread requirements. This is a small C interface with no libav ABI compatibility claim.
+For other languages, `make` generates `build/libhflow.dylib` and `build/hflow.h`. The exported `hflow_cut(input, output, keep_ms, count)` takes two NUL-terminated paths and an array of signed 64-bit millisecond values. Count is the number of values, twice the interval count. The smart editing function, `hflow_smart(input, output, keep_ms, count, &stats)`, writes the three video counters to an `hflow_CutStats` struct. Return codes are 1 for success, −1 for invalid or inexact edits, −2 for unsupported input or I/O failure, and 0 for a Blood runtime trap. The header describes pointer and thread requirements. This is a small C interface with no libav ABI compatibility claim.
+
+The same header includes [hflow_encode and hflow_decode](workflows.md#call-the-library-directly). Both manage an entire video in one call. A return value of −3 signals a timestamp or frame count mismatch.
 
 ## Scope and design
 
@@ -96,6 +98,8 @@ make bitrate     # Three reproductions of FFTurbo T25
 Run these serially. The upstream runner returns a failure when either suite fails. The optional `SAMPLES=/absolute/path/to/fate-suite make upstream` enables the external FFmpeg sample corpus. Without this directory, the runner inventories the extra targets and marks them excluded. No sample download is implicit. The default verifier runs the installed FFTurbo executable against the pinned test source. Set `FFTURBO` to another compatible binary to check it.
 
 ## What was verified
+
+- [Full-file codec tests](../tests/codecs.py) compare decoded bytes with FFmpeg, check lossless H.264 round trips, compare video timestamps with AVFoundation and verify copied AAC packets, converted PCM and Opus, captions and rotation. Native commands run with an empty executable search path. The suite covers software and VideoToolbox codecs, variable frame rates, short writes, truncated Y4M pipes and destination conflicts.
 
 - [FFmpeg FATE](https://ffmpeg.org/fate.html) ran against a [separate pinned build](https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5). All 3,062 enabled targets passed, including the hardware target. Another 2,737 in this configuration require external samples and were excluded. [Inventory](../results/fate.tsv) · [Configuration](../results/fate.json)
 - [FFTurbo's 28 test groups](https://github.com/davidondrej/ffturbo/blob/37de3c02b600750583d90e30f25d0396c25e3097/tests/verify.sh) reported 51 checks passed and one failed. T25 requested 20 Mbps HEVC on low-motion material. Three follow-ups yielded 1.84–1.89 Mbps against the test minimum of 10 Mbps. [Verifier log](../results/ffturbo.log) · [Reproductions](../results/bitrate.csv)

@@ -281,7 +281,8 @@ summary { cursor: pointer; color: var(--hot); padding-block: .15em }
   .lead { font-size: inherit; margin-top: 2em }
   .lead br { display: none }
   .requirements { font-size: .9em }
-  .options { gap: 2.15ch; line-height: 1.4 }
+  .options { gap: .4em 2.15ch; line-height: 1.4 }
+  .setup .options { column-gap: min(2.15ch, 4vw) }
   .code-block { flex-direction: column; gap: .4em; font-size: .92em }
   .copy { padding: 5px 0 }
   .timeline { gap: 9px 1.2% }

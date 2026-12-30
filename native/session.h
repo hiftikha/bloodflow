@@ -11,6 +11,8 @@ typedef struct {
 
 static inline Session *session(uint64_t h) { return (Session *)(uintptr_t)h; }
 uint64_t hf_begin(const char *input, const char *output, int probe);
+int hf_destination(Session *s, const char *output);
+int hf_publish(Session *s);
 int hf_header(Session *s);
 int hf_idr(const AVPacket *p);
 void hf_close(uint64_t h);
