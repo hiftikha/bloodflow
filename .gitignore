@@ -13,3 +13,5 @@ __pycache__/
 .env
 .env.*
 *.pem
+
+/site/node_modules/

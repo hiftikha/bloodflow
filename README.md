@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/bloodflow.svg" alt="Bloodflow" width="430">
+<a href="https://notfortext.com/bloodflow"><img src="docs/assets/bloodflow.svg" alt="Bloodflow" width="430"></a>
 
 **Cut video in Blood. Keep the good parts.**
 
-[Get started](#get-started) · [Examples](#examples) · [Benchmarks](#benchmarks) · [Guide](docs/guide.md) · [Blood](https://blood-lang.org)
+[Docs](https://notfortext.com/bloodflow) · [Get started](#get-started) · [Examples](#examples) · [Benchmarks](#benchmarks) · [Blood](https://blood-lang.org)
 
 </div>
 
@@ -12,6 +12,27 @@
 > Bloodflow is experimental. The native cutter targets Apple Silicon Macs and indexed H.264 MP4 files. Test your footage and playback devices before relying on it.
 
 Bloodflow turns time ranges into video clips. Keep three moments from an interview in one highlight, or export twenty separate replays in a single process.
+
+<a href="https://notfortext.com/bloodflow#benchmarks">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/benchmarks/vials-mobile.png">
+    <img src="docs/assets/benchmarks/vials.png" alt="Bloodflow on synthetic H.264 video on an Apple M3 Max. It ran 20.1× as fast as FFmpeg concat joining 100 aligned ranges from color bars, 2.7× as fast as FFmpeg input seeks exporting 100 clips, and 2.24× as fast as FFmpeg x264 on one 4K edit. The batch used 94% less peak process memory than FFmpeg with input seeks.">
+  </picture>
+</a>
+
+Less liquid means less time or peak process memory within each pair. [Try the interactive comparison](https://notfortext.com/bloodflow#benchmarks) · [See the commands and results](#benchmarks)
+
+<details>
+<summary>Compare with FFTurbo</summary>
+
+<a href="https://notfortext.com/bloodflow?vs=FFTurbo#benchmarks">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/benchmarks/vials-ffturbo-mobile.png">
+    <img src="docs/assets/benchmarks/vials-ffturbo.png" alt="On synthetic H.264 inputs, Bloodflow ran 3.26× as fast as FFTurbo for a lossless highlight, 1.5× as fast on a 1080p edit and 1.76× as fast on a 4K edit. Peak process memory was 98% lower on that 4K edit.">
+  </picture>
+</a>
+
+</details>
 
 - **Lossless cuts.** Copy the original video and AAC packets when every track lines up. Bloodflow checks each range and rebuilds the timeline.
 - **Frame-accurate cuts.** Start between keyframes. The smart cutter copies independently decodable sections and re-encodes the video boundaries that need it.
@@ -144,11 +165,18 @@ Use aligned ranges to compare all five. The external tools retain their own roun
 
 ## Benchmarks
 
-All measurements below use synthetic clips on one Apple M3 Max. Timings include output writing and, except for session requests, process startup. Memory is peak resident memory of the process, excluding GPU memory and separate system services. The figures are medians after one excluded warm-up.
+We tested synthetic clips on one Apple M3 Max. Timings include writing the output and, except for session requests, starting the process. Peak RSS measures the process's resident memory and excludes GPU memory and separate system services. We report medians after one excluded warm-up.
+
+Shorter bars mean less time or memory. Each chart starts at zero and scales time and memory separately. Higher VMAF scores indicate a closer match to the source frames.
 
 ### Longer edits and repeat exports
 
-Five timed runs per scenario after a warm-up. Times are median wall-clock measurements. The original 32-second H.264 sample forms the basis of the batch and revision tests.
+Five timed runs per scenario. The hour-long input uses low-bitrate color bars and a tone. The batch and revision tests use a synthetic 32-second H.264 sample with two AAC tracks, repeated for the 320-second batch input.
+
+![Median export times on synthetic 1080p video. Bloodflow was 20.1× as fast as FFmpeg concat joining 100 ranges and 2.7× as fast as FFmpeg seek exporting 100 clips. A session was 13× as fast as a fresh Bloodflow render of the same revision.](docs/assets/benchmarks/workflows.svg)
+
+<details>
+<summary>Export times as a table</summary>
 
 | Edit | Bloodflow | Comparison | Ratio |
 |---|---:|---:|---:|
@@ -156,13 +184,24 @@ Five timed runs per scenario after a warm-up. Times are median wall-clock measur
 | Export 100 independent clips from 320 seconds | 180.1 ms | FFmpeg multi-input seek 486.4 ms | 2.70× |
 | Move one of 20 starts and re-export | 144.4 ms | Fresh Bloodflow smart edit 1,877.2 ms | 13.0× |
 
-The hour test uses a low-bitrate color-bar video and a tone. The batch test uses two AAC tracks. Peak process memory was 14.6 MiB for Bloodflow and 239.0 MiB for FFmpeg’s seek command. The single-scan FFmpeg run used 61.0 MiB and took 6,403 ms. Each engine produced 100 clips with the expected 4,800 video packets plus 7,500 packets on each audio track.
+</details>
 
-The revision test deliberately selects twenty partial groups with packet-aligned audio. The first session export took 1,935 ms. The revision moved one start by 16 frames and reused 608 encoded frames, encoding 16. The comparison renders the **same changed edit** from scratch. A session excludes process launch and still scans the input and writes the complete output. [Method and limits](docs/workflows.md#re-export-after-an-edit) · [Commands and trials](results/workflows.json)
+The revision test selects 20 partial groups of pictures with packet-aligned audio. The revision moves one start by 16 frames. The session reused 608 encoded frames and encoded 16. The **13× comparison** uses a fresh Bloodflow render of the **same revised edit** as its baseline. The first session export took 1,935 ms. A revision still scans the input and writes a complete MP4. [Method and limits](docs/workflows.md#re-export-after-an-edit) · [Commands and trials](results/workflows.json)
+
+#### Export 100 separate clips
+
+![Batch export time and peak process memory for Bloodflow, FFmpeg with 100 input seeks and FFmpeg with one scan. Bloodflow used the least time and memory.](docs/assets/benchmarks/batch.svg)
+
+Bloodflow used **14.6 MiB** of peak process memory, **94% less** than the faster FFmpeg command (239.0 MiB). FFmpeg's single scan used 61.0 MiB and took 6,402.8 ms. All three produced 100 clips with the expected 4,800 video packets and 7,500 packets on each audio track.
 
 ### 4K frame-accurate editing
 
 For two off-keyframe ranges totaling eight seconds from a synthetic 3840×2160 H.264 clip, Bloodflow copied 183 frames and encoded 57 with VideoToolbox. Five timed runs per command, with different encoder settings. Both FFmpeg commands transcode the entire selection.
+
+![4K frame-accurate cut. Bloodflow took 935.9 ms, used 88.5 MiB peak RSS and scored 98.06 VMAF.](docs/assets/benchmarks/uhd.svg)
+
+<details>
+<summary>4K results as a table</summary>
 
 | Engine | Time | Peak process memory | Mean VMAF |
 |---|---:|---:|---:|
@@ -171,11 +210,18 @@ For two off-keyframe ranges totaling eight seconds from a synthetic 3840×2160 H
 | FFmpeg x264 | 2,097.7 ms | 2,461.7 MiB | 95.12 |
 | FFmpeg VideoToolbox | 3,393.6 ms | 249.2 MiB | 95.46 |
 
+</details>
+
 Bloodflow ran 2.24× as fast as the quicker FFmpeg command. These results cover one edit and exclude GPU and system-service memory. [4K measurements](results/uhd.json)
 
 ### One highlight
 
 Three aligned ranges from a 160-second 1080p MP4, with two AAC tracks. **21 timed runs per command.**
+
+![One lossless highlight. Bloodflow took 26.7 ms, the faster FFmpeg stream-copy command took 49.5 ms and FFTurbo took 87.0 ms.](docs/assets/benchmarks/highlight.svg)
+
+<details>
+<summary>Highlight results as a table</summary>
 
 | Engine | Time | Peak memory |
 |---|---:|---:|
@@ -183,11 +229,18 @@ Three aligned ranges from a 160-second 1080p MP4, with two AAC tracks. **21 time
 | FFmpeg, faster stream-copy command | 49.5 ms | 27.7 MiB |
 | FFTurbo | 87.0 ms | 280.4 MiB |
 
+</details>
+
 All three preserved 288 video packets and 450 packets on each audio track. The C control took 26.9 ms. The measurements support selective seeking and streaming. They do not establish a speed advantage for the language itself. [Other edits and controls](results/measurements.md) · [Raw trials](results/bench.json)
 
 ### Twenty outputs
 
 Twenty separate 3.2-second clips from the same 160-second input. **Seven timed runs per command, one process per batch.**
+
+![Twenty separate clips. Bloodflow took 64.8 ms and used 12.7 MiB of peak process memory. FFmpeg took 74.8 ms with input seeks and 563.3 ms with one scan.](docs/assets/benchmarks/split.svg)
+
+<details>
+<summary>Twenty-clip results as a table</summary>
 
 | Engine | Time | Peak memory |
 |---|---:|---:|
@@ -195,11 +248,18 @@ Twenty separate 3.2-second clips from the same 160-second input. **Seven timed r
 | FFmpeg, 20 input seeks | 74.8 ms | 45.8 MiB |
 | FFmpeg, one input scan | 563.3 ms | 24.9 MiB |
 
+</details>
+
 All 1,920 selected video packets matched the input for each engine. The harness also checks both audio tracks and decodes each final output. [Method](docs/guide.md#batch-exports) · [Commands and trials](results/split.json)
 
 ### Frame-accurate editing
 
 A 12-second 1080p output starting between keyframes. Bloodflow copied 312 video frames and encoded 48. **Five timed runs per command.**
+
+![1080p frame-accurate cut. Bloodflow had the shortest time and highest VMAF. FFmpeg VideoToolbox used the least peak process memory.](docs/assets/benchmarks/smart.svg)
+
+<details>
+<summary>1080p results as a table</summary>
 
 | Engine | Time | Peak memory | Mean VMAF |
 |---|---:|---:|---:|
@@ -208,7 +268,11 @@ A 12-second 1080p output starting between keyframes. Bloodflow copied 312 video 
 | FFmpeg x264 | 709.5 ms | 669.0 MiB | 97.19 |
 | FFmpeg VideoToolbox | 1,411.6 ms | **105.4 MiB** | 96.66 |
 
-VMAF compares decoded output to the selected source frames. Higher is better. The encoders use different settings. FFmpeg performs a full transcode in this comparison. [Both resolutions and methodology](results/smart.md) · [Raw trials](results/smart.json)
+</details>
+
+The encoders use different settings. FFmpeg performs a full transcode in this comparison. [Both resolutions and methodology](results/smart.md) · [Raw trials](results/smart.json)
+
+Run `make charts` to rebuild the [SVG graphs](docs/assets/benchmarks/) from the saved trials with Python 3. Run `make check-charts` to check that they match the [benchmark reports](results/) without running the media jobs. The [site build](site/README.md) renders the vials from the same data.
 
 ## Verification
 
@@ -235,9 +299,10 @@ The tests check packet hashes, timing, frame selection, audio alignment, error h
 | [scripts](scripts/) | Setup, fixture generation and report tools |
 | [results](results/) | Measurements, test logs and upstream coverage |
 | [docs](docs/guide.md) | Integration details and limitations |
+| [site](site/README.md) | Documentation site, interactive benchmarks and social preview |
 
 ## Issues and license
 
 [Report a bug](https://github.com/hiftikha/bloodflow/issues) with the command, macOS and FFmpeg versions, and a small reproducible input you can share.
 
-Bloodflow is [MIT licensed](LICENSE). Bloodflow uses [Blood](https://github.com/anomalyco/blood) and links against your installed [FFmpeg](https://ffmpeg.org/). Dependencies retain their own licenses.
+Bloodflow is [MIT licensed](LICENSE). Bloodflow uses [Blood](https://github.com/anomalyco/blood) and links against your installed [FFmpeg](https://ffmpeg.org/). Dependencies retain their own licenses. The benchmark vials are adapted from [Spaceman for Blood](https://anoma.ly/spaceman/blood/) under the [MIT license](site/assets/Spaceman-MIT.txt).

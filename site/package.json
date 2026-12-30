@@ -1,0 +1,15 @@
+{
+  "name": "bloodflow-docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "art": "node render.mjs",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "marked": "18.4.5",
+    "playwright-core": "1.66.1"
+  }
+}

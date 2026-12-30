@@ -1,0 +1,131 @@
+<header class="hero" id="top">
+  {{wordmark}}
+  <p class="lead">a video editing library built in <a class="stamp" href="https://blood-lang.org/">Blood</a>.<br>
+    make <a class="stamp" href="/bloodflow/guide.html#smart-cuts">frame-accurate cuts</a>. export <a class="stamp" href="#benchmarks">100 clips</a> at once.<br>
+    move one cut and <a class="stamp" href="#revisions">reuse unchanged frames</a>.</p>
+  <p class="requirements">experimental. Apple silicon · macOS · H.264 MP4 · FFmpeg.</p>
+  <div class="setup" id="get-started">
+    <div class="options" role="group" aria-label="Get started">
+      <button data-pick="terminal" aria-pressed="true">terminal</button>
+      <button data-pick="agent" aria-pressed="false">agent</button>
+      <a href="/bloodflow/guide.html">read the guide <span aria-hidden="true">→</span></a>
+    </div>
+    <div data-page="terminal">
+      <pre><code>brew install ffmpeg
+git clone https://github.com/<wbr>hiftikha/bloodflow.git
+cd bloodflow &amp;&amp; make setup &amp;&amp; make example</code></pre>
+    </div>
+    <div data-page="agent" hidden>
+      <pre><code>Set up https://github.com/hiftikha/bloodflow on this Mac. Read the guide, run make example and make revise-example, then report the frame counts.</code></pre>
+    </div>
+  </div>
+</header>
+<section class="band" id="benchmarks">
+  <div class="rail">
+    <h2>benchmarks</h2>
+    <p>Compare time and peak process memory on an {{hardware}}. Less liquid means less time or memory within each pair.</p>
+    <p>Synthetic H.264 clips. Medians after warm-up. GPU and external services excluded.</p>
+    <a class="action" href="/bloodflow/benchmarks.html">all results →</a>
+  </div>
+  <div class="bench-body">
+    <div class="bench-control">
+      <div class="options" role="group" aria-label="Compare Bloodflow with">
+        <button data-vs="FFmpeg" aria-pressed="true">FFmpeg</button>
+        <button data-vs="FFTurbo" aria-pressed="false">FFTurbo</button>
+      </div>
+      <button id="replay" hidden>replay <span aria-hidden="true">↻</span></button>
+    </div>
+    <figure class="rack" aria-label="Benchmark results">
+      <div class="rack-heading">
+        <span class="plate-name">Bloodflow <span>/ {{hardware}}</span></span>
+        <span class="legend"><span class="before" id="rival">FFmpeg</span><span class="after">Bloodflow</span></span>
+      </div>
+      <div class="vials-stage">
+        <canvas class="vials-canvas" aria-hidden="true"></canvas>
+        <div class="vials" aria-live="polite" aria-atomic="true">{{pairs}}</div>
+      </div>
+      <p class="capture-note"></p>
+    </figure>
+    <p id="setup-note" class="quiet">{{comparisonNote}}</p>
+    <script id="bench-data" type="application/json">{{comparisons}}</script>
+  </div>
+</section>
+<section class="band" id="revisions">
+  <div class="rail">
+    <h2>one tiny change</h2>
+    <p>Take 16 frames off the start of shot ten. The other 19 shots can come straight from the session cache.</p>
+    <p>On the same revised edit, a warm session was <strong>{{ratio}}× as fast</strong> as a fresh Bloodflow render.</p>
+    <a class="action" href="/bloodflow/workflows.html#re-export-after-an-edit">session API →</a>
+  </div>
+  <div class="editor">
+    <div class="options" role="group" aria-label="Choose an edit">
+      <button data-mode="first" aria-pressed="false">first cut</button>
+      <button data-mode="changed" aria-pressed="true">trim 16 frames</button>
+      <button data-mode="restored" aria-pressed="false">restore</button>
+    </div>
+    <div class="timeline" data-state="changed" aria-hidden="true">{{timeline}}</div>
+    <div class="keys"><span class="reuse">reused</span><span class="encode">encoded</span><span class="trim">removed</span></div>
+    <div class="totals" aria-live="polite">
+      <p data-page="first" hidden><b>640 encoded</b> · 0 reused. The first export builds the cache in {{first}} ms.</p>
+      <p data-page="changed"><b>608 reused</b> · 16 encoded. The revision took {{changed}} ms in the session and {{fresh}} ms from scratch.</p>
+      <p data-page="restored" hidden><b>640 reused</b> · 0 encoded. The demo checks that every restored video packet and timestamp matches the first cut.</p>
+    </div>
+    <pre><code>make revise-example</code></pre>
+    <p class="quiet">Try it in the checkout. This demo keeps the session open for all three exports. Each export still scans the source and writes the complete file.</p>
+  </div>
+</section>
+<section class="band" id="examples">
+  <div class="rail">
+    <h2>try a cut</h2>
+    <p>Keep two four-second moments from the fixture created by <code>make example</code>. Each start is included. Each end is excluded.</p>
+    <a class="action" href="/bloodflow/workflows.html">more workflows →</a>
+  </div>
+  <div class="examples">
+    <div class="options" role="group" aria-label="Code language">
+      <button data-pick="cli" aria-pressed="true">CLI</button>
+      <button data-pick="blood" aria-pressed="false">Blood</button>
+      <button data-pick="python" aria-pressed="false">Python</button>
+      <button data-pick="ts" aria-pressed="false">TypeScript</button>
+    </div>
+    <div data-page="cli">
+      <pre><code>build/bloodflow trim .work/reordered.mp4 moments.mp4 \
+  500 4500 7500 11500</code></pre>
+      <p class="quiet">Run from the checkout. Give each edit a new output path. The automatic CLI tries packet copy, smart cutting and a checked FFmpeg fallback for supported media.</p>
+    </div>
+    <div data-page="blood" hidden>
+      <pre><code>let rc = hflow.Cutter.keep(input, output, [
+    500, 4500, 7500, 11500
+])?</code></pre>
+      <p class="quiet">Use this call in a function that needs <code>hflow.Cutter</code>. Select the provider at the application boundary. <a href="/bloodflow/guide.html#swap-providers-in-blood">Wire up the providers →</a></p>
+    </div>
+    <div data-page="python" hidden>
+      <pre><code>from bloodflow import Session
+
+with Session(".work/reordered.mp4") as edit:
+    cuts = [(500, 4500), (7500, 11500)]
+    print(edit.export("moments.mp4", cuts))</code></pre>
+      <p class="quiet">From the checkout run <code>PYTHONPATH=python python3</code>. Keep the same session open to reuse encoded boundaries.</p>
+    </div>
+    <div data-page="ts" hidden>
+      <pre><code>import { bloodflow } from "./node/bloodflow.mjs"
+
+const editor = bloodflow("build/bloodflow")
+await editor.trim(".work/reordered.mp4", "moments.mp4", [
+  [500, 4500], [7500, 11500]
+])</code></pre>
+      <p class="quiet">Run from a module in the repository root. The client uses Node's built-in child process API and includes TypeScript declarations.</p>
+    </div>
+  </div>
+</section>
+<section class="band" id="guide">
+  <div class="rail">
+    <h2>documentation</h2>
+    <p>The native cutter targets indexed H.264 MP4 files with AAC audio and optional MP4 timed text. Test your media before shipping.</p>
+  </div>
+  <div class="index-links">
+    <a href="/bloodflow/guide.html"><strong>library guide →</strong><span>packet copying, smart cuts, providers and limits</span></a>
+    <a href="/bloodflow/workflows.html"><strong>editing workflows →</strong><span>captions, silence removal, batch exports and clients</span></a>
+    <a href="/bloodflow/benchmarks.html"><strong>measurements →</strong><span>all timings, memory, VMAF scores and raw trials</span></a>
+    <a href="/bloodflow/guide.html#what-was-verified"><strong>verification →</strong><span>test coverage, packet checks and playback validation</span></a>
+  </div>
+</section>

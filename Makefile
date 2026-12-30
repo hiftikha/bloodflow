@@ -68,6 +68,13 @@ bench: all build/control build/decode fixtures
 	python3 tests/bench.py
 	python3 scripts/report.py
 
+.PHONY: charts check-charts
+charts:
+	python3 scripts/charts.py
+
+check-charts:
+	python3 scripts/charts.py --check
+
 .work/reordered.mp4: scripts/reordered.sh
 	bash scripts/reordered.sh
 
