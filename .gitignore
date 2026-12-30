@@ -1,0 +1,15 @@
+.local/
+.work/
+build/
+.blood/
+__pycache__/
+.DS_Store
+/teaser/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.aiff
+.env
+.env.*
+*.pem

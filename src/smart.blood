@@ -1,0 +1,103 @@
+namespace hflow
+
+@repr(C) @derive(Copy)
+struct Grid {
+    frames: i64 = 0
+    ticks: i64 = 0
+    scale: i64 = 0
+}
+
+@repr(C) @derive(Copy)
+pub struct CutStats {
+    copied: i64 = 0
+    encoded: i64 = 0
+    surfaces: i64 = 0
+}
+
+extern service SmartMedia {
+    fn open(input: std.ffi.CStr, output: std.ffi.CStr, mut grid: Grid) -> u64 = "hf_smart_open"
+    fn prepare(handle: u64, frames: [i64]) -> i32 = "hf_smart_prepare"
+    fn group(handle: u64) -> i64 = "hf_smart_group"
+    fn prefix_end(handle: u64, count: i64) -> i64 = "hf_smart_prefix_end"
+    fn emit(handle: u64, start: i64, stop: i64, copy: i32) -> i32 = "hf_smart_emit"
+    fn finish(handle: u64, expected: i64, mut stats: CutStats) -> i32 = "hf_smart_finish"
+    fn close(handle: u64) = "hf_smart_close"
+}
+
+// A frame belongs to [a,b) exactly when a <= its presentation time < b.
+// Round both boundaries upward, with no floating-point timestamp comparisons.
+priv fn frame_at(ms: i64, grid: Grid) -> i64 {
+    let n = ms * grid.scale
+    let d = grid.ticks * 1000
+    (n + d - 1) / d
+}
+
+@derive(Copy)
+struct Piece { start: i64, stop: i64, whole: bool }
+
+priv fn overlap(lo: i64, hi: i64, a: i64, b: i64) -> Option<Piece> {
+    let start = std.num.max(lo, a)
+    let stop = std.num.min(hi, b)
+    if start >= stop { return .None }
+    .Some(Piece { start, stop, whole: start == lo && stop == hi })
+}
+
+// The adapter already proved that each IDR group contains a permutation
+// of the local presentation grid. A shorter prefix can be copied only if
+// the first N packets decode exactly the first N displayed pictures.
+priv fn can_copy(span: Piece, lo: i64, prefix_end: i64) -> bool {
+    span.whole || (span.start == lo && prefix_end == span.stop)
+}
+
+pub fn smart(input: std.ffi.CStr, output: std.ffi.CStr, ms: [i64], mut stats: CutStats) -> i32 needs { SmartMedia } {
+    stats = CutStats {}
+    if !valid(ms) { return -1 }
+    let grid = Grid {}
+    let h = SmartMedia.open(input, output, mut grid)
+    if h == 0 { return -2 }
+    defer SmartMedia.close(h)
+    let bounds = Vec.new<i64>()
+    let expected: i64 = 0
+    for i in 0..(ms.len() / 2) {
+        let a = frame_at(ms[2*i], grid)
+        let b = frame_at(ms[2*i+1], grid)
+        if a >= b || b > grid.frames { return -1 }
+        expected += b - a
+        if bounds.len() > 0 && bounds[bounds.len()-1] == a {
+            // A sub-frame gap removed no picture.
+            bounds[bounds.len()-1] = b
+        } else {
+            bounds.push(a)
+            bounds.push(b)
+        }
+    }
+    if SmartMedia.prepare(h, bounds) != 0 { return -2 }
+    let lo: i64 = 0
+    let index: u64 = 0
+    loop {
+        let n = SmartMedia.group(h)
+        if n < 0 { return -2 }
+        if n == 0 { break }
+        let hi = lo + n
+        loop {
+            if index == bounds.len() || bounds[index] >= hi { break }
+            if overlap(lo, hi, bounds[index], bounds[index+1]) is .Some(span) {
+                let end = if !span.whole && span.start == lo {
+                    SmartMedia.prefix_end(h, span.stop - lo)
+                } else { hi }
+                let copy: i32 = if can_copy(span, lo, end) { 1 } else { 0 }
+                if SmartMedia.emit(h, span.start, span.stop, copy) != 0 { return -2 }
+            }
+            if bounds[index+1] > hi { break }
+            index += 2
+        }
+        lo = hi
+    }
+    if lo != grid.frames || index != bounds.len() { return -2 }
+    if SmartMedia.finish(h, expected, mut stats) == 0 { 1 } else { -2 }
+}
+
+@export("hflow_smart")
+pub fn export_smart(input: std.ffi.CStr, output: std.ffi.CStr, ms: [i64], mut stats: CutStats) -> i32 needs { SmartMedia } {
+    smart(input, output, ms, mut stats)
+}

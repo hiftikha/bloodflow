@@ -1,0 +1,709 @@
+{
+  "chip": "Apple M3 Max",
+  "macos": "26.7.3",
+  "ffmpeg": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "ffturbo": "ffturbo 0.2.0 (arm64 macOS)",
+  "blood": "blood 0.0.27 (#fcb6d629, store vintage #b6a0044a)",
+  "reordered.mp4": {
+    "source_sha256": "58cb97c72339ba2529f5faf50fe54d89a0d489429956e513e8ea9c52ce0ea990",
+    "frames": 240,
+    "engines": {
+      "hflow": {
+        "trials": [
+          {
+            "ms": 481.074,
+            "rss": 48447488,
+            "cpu_ms": 187.139,
+            "copied": 144,
+            "encoded": 96,
+            "surfaces": 96,
+            "size": 4716335
+          },
+          {
+            "ms": 487.774,
+            "rss": 47792128,
+            "cpu_ms": 188.222,
+            "copied": 144,
+            "encoded": 96,
+            "surfaces": 96,
+            "size": 4716335
+          },
+          {
+            "ms": 514.313,
+            "rss": 48005120,
+            "cpu_ms": 187.109,
+            "copied": 144,
+            "encoded": 96,
+            "surfaces": 96,
+            "size": 4716335
+          },
+          {
+            "ms": 483.921,
+            "rss": 50593792,
+            "cpu_ms": 188.168,
+            "copied": 144,
+            "encoded": 96,
+            "surfaces": 96,
+            "size": 4716335
+          },
+          {
+            "ms": 522.735,
+            "rss": 49889280,
+            "cpu_ms": 182.216,
+            "copied": 144,
+            "encoded": 96,
+            "surfaces": 96,
+            "size": 4716335
+          }
+        ],
+        "command": [
+          "build/hflow",
+          "smart",
+          "reordered.mp4",
+          "smart-hflow.mp4",
+          "500",
+          "4500",
+          "7500",
+          "11500"
+        ],
+        "warmup": {
+          "ms": 541.89,
+          "rss": 48218112,
+          "cpu_ms": 191.109,
+          "copied": 144,
+          "encoded": 96,
+          "surfaces": 96,
+          "size": 4716335
+        },
+        "median": {
+          "ms": 487.774,
+          "rss": 48447488,
+          "cpu_ms": 187.139,
+          "size": 4716335,
+          "vmaf": 98.782564
+        }
+      },
+      "ffturbo": {
+        "trials": [
+          {
+            "ms": 313.612,
+            "rss": 639565824,
+            "cpu_ms": 864.897,
+            "gops": {
+              "total": 8,
+              "copy": 3,
+              "reencode": 4,
+              "drop": 1,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 4412806
+          },
+          {
+            "ms": 390.498,
+            "rss": 637075456,
+            "cpu_ms": 941.466,
+            "gops": {
+              "total": 8,
+              "copy": 3,
+              "reencode": 4,
+              "drop": 1,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 4412806
+          },
+          {
+            "ms": 307.542,
+            "rss": 638025728,
+            "cpu_ms": 853.111,
+            "gops": {
+              "total": 8,
+              "copy": 3,
+              "reencode": 4,
+              "drop": 1,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 4412806
+          },
+          {
+            "ms": 307.61,
+            "rss": 637124608,
+            "cpu_ms": 844.353,
+            "gops": {
+              "total": 8,
+              "copy": 3,
+              "reencode": 4,
+              "drop": 1,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 4412806
+          },
+          {
+            "ms": 349.755,
+            "rss": 641548288,
+            "cpu_ms": 881.156,
+            "gops": {
+              "total": 8,
+              "copy": 3,
+              "reencode": 4,
+              "drop": 1,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 4412806
+          }
+        ],
+        "command": [
+          "ffturbo",
+          "reordered.mp4",
+          "-o",
+          "smart-ffturbo.mp4",
+          "--trim",
+          "0.5-11.5",
+          "--cut",
+          "4.5-7.5",
+          "--audio",
+          "aac",
+          "--json"
+        ],
+        "warmup": {
+          "ms": 301.813,
+          "rss": 632815616,
+          "cpu_ms": 868.942,
+          "gops": {
+            "total": 8,
+            "copy": 3,
+            "reencode": 4,
+            "drop": 1,
+            "hw_dec": 0,
+            "cpu_dec": 4,
+            "vt_enc": 0,
+            "x264_enc": 4
+          },
+          "size": 4412806
+        },
+        "median": {
+          "ms": 313.612,
+          "rss": 638025728,
+          "cpu_ms": 864.897,
+          "size": 4412806,
+          "vmaf": 98.661711
+        }
+      },
+      "ffmpeg": {
+        "trials": [
+          {
+            "ms": 515.832,
+            "rss": 350617600,
+            "cpu_ms": 2609.296,
+            "size": 4258955
+          },
+          {
+            "ms": 499.148,
+            "rss": 350748672,
+            "cpu_ms": 2603.333,
+            "size": 4258955
+          },
+          {
+            "ms": 535.326,
+            "rss": 350633984,
+            "cpu_ms": 2584.453,
+            "size": 4258955
+          },
+          {
+            "ms": 442.72,
+            "rss": 350748672,
+            "cpu_ms": 2556.162,
+            "size": 4258955
+          },
+          {
+            "ms": 483.52,
+            "rss": 350748672,
+            "cpu_ms": 2576.236,
+            "size": 4258955
+          }
+        ],
+        "command": [
+          "ffmpeg",
+          "-v",
+          "error",
+          "-i",
+          "reordered.mp4",
+          "-filter_complex",
+          "[0:v]trim=start=0.5:end=11.5,select='lt(t,4.5)+gte(t,7.5)',setpts=N/(30*TB)[v];[0:a:0]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a0];[0:a:0]atrim=7.5:11.5,asetpts=PTS-STARTPTS[b0];[a0][b0]concat=n=2:v=0:a=1[out0];[0:a:1]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a1];[0:a:1]atrim=7.5:11.5,asetpts=PTS-STARTPTS[b1];[a1][b1]concat=n=2:v=0:a=1[out1]",
+          "-map",
+          "[v]",
+          "-map",
+          "[out0]",
+          "-map",
+          "[out1]",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "18",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "smart-ffmpeg.mp4"
+        ],
+        "warmup": {
+          "ms": 544.48,
+          "rss": 350879744,
+          "cpu_ms": 2585.122,
+          "size": 4258955
+        },
+        "median": {
+          "ms": 499.148,
+          "rss": 350748672,
+          "cpu_ms": 2584.453,
+          "size": 4258955,
+          "vmaf": 97.846838
+        }
+      },
+      "vt": {
+        "trials": [
+          {
+            "ms": 892.772,
+            "rss": 78495744,
+            "cpu_ms": 356.63,
+            "size": 4670521
+          },
+          {
+            "ms": 1024.361,
+            "rss": 77496320,
+            "cpu_ms": 390.251,
+            "size": 4670521
+          },
+          {
+            "ms": 956.314,
+            "rss": 78249984,
+            "cpu_ms": 377.972,
+            "size": 4670521
+          },
+          {
+            "ms": 985.478,
+            "rss": 77676544,
+            "cpu_ms": 381.367,
+            "size": 4670521
+          },
+          {
+            "ms": 867.23,
+            "rss": 78905344,
+            "cpu_ms": 345.283,
+            "size": 4670521
+          }
+        ],
+        "command": [
+          "ffmpeg",
+          "-v",
+          "error",
+          "-hwaccel",
+          "videotoolbox",
+          "-hwaccel_output_format",
+          "videotoolbox_vld",
+          "-i",
+          "reordered.mp4",
+          "-filter_complex",
+          "[0:v]trim=start=0.5:end=11.5,select='lt(t,4.5)+gte(t,7.5)',setpts=N/(30*TB)[v];[0:a:0]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a0];[0:a:0]atrim=7.5:11.5,asetpts=PTS-STARTPTS[b0];[a0][b0]concat=n=2:v=0:a=1[out0];[0:a:1]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a1];[0:a:1]atrim=7.5:11.5,asetpts=PTS-STARTPTS[b1];[a1][b1]concat=n=2:v=0:a=1[out1]",
+          "-map",
+          "[v]",
+          "-map",
+          "[out0]",
+          "-map",
+          "[out1]",
+          "-c:v",
+          "h264_videotoolbox",
+          "-bf",
+          "0",
+          "-b:v",
+          "4404645",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "smart-vt.mp4"
+        ],
+        "warmup": {
+          "ms": 895.064,
+          "rss": 78200832,
+          "cpu_ms": 376.675,
+          "size": 4670521
+        },
+        "median": {
+          "ms": 956.314,
+          "rss": 78249984,
+          "cpu_ms": 377.972,
+          "size": 4670521,
+          "vmaf": 96.737413
+        }
+      }
+    }
+  },
+  "cut.mp4": {
+    "source_sha256": "5af4b07e91e32980faad0e96c79608d3efa10367413365625d0e587a70dd27c8",
+    "frames": 360,
+    "engines": {
+      "hflow": {
+        "trials": [
+          {
+            "ms": 780.109,
+            "rss": 57540608,
+            "cpu_ms": 280.701,
+            "copied": 240,
+            "encoded": 120,
+            "surfaces": 120,
+            "size": 14078869
+          },
+          {
+            "ms": 721.133,
+            "rss": 56623104,
+            "cpu_ms": 245.909,
+            "copied": 240,
+            "encoded": 120,
+            "surfaces": 120,
+            "size": 14078869
+          },
+          {
+            "ms": 743.76,
+            "rss": 56934400,
+            "cpu_ms": 267.698,
+            "copied": 240,
+            "encoded": 120,
+            "surfaces": 120,
+            "size": 14078869
+          },
+          {
+            "ms": 744.702,
+            "rss": 58572800,
+            "cpu_ms": 268.075,
+            "copied": 240,
+            "encoded": 120,
+            "surfaces": 120,
+            "size": 14078869
+          },
+          {
+            "ms": 715.498,
+            "rss": 53870592,
+            "cpu_ms": 245.626,
+            "copied": 240,
+            "encoded": 120,
+            "surfaces": 120,
+            "size": 14078869
+          }
+        ],
+        "command": [
+          "build/hflow",
+          "smart",
+          "cut.mp4",
+          "smart-hflow.mp4",
+          "500",
+          "4500",
+          "7500",
+          "15500"
+        ],
+        "warmup": {
+          "ms": 773.371,
+          "rss": 57671680,
+          "cpu_ms": 269.172,
+          "copied": 240,
+          "encoded": 120,
+          "surfaces": 120,
+          "size": 14078869
+        },
+        "median": {
+          "ms": 743.76,
+          "rss": 56934400,
+          "cpu_ms": 267.698,
+          "size": 14078869,
+          "vmaf": 98.852768
+        }
+      },
+      "ffturbo": {
+        "trials": [
+          {
+            "ms": 581.786,
+            "rss": 1396310016,
+            "cpu_ms": 1833.578,
+            "gops": {
+              "total": 20,
+              "copy": 5,
+              "reencode": 4,
+              "drop": 11,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 13243283
+          },
+          {
+            "ms": 583.542,
+            "rss": 1395572736,
+            "cpu_ms": 1842.903,
+            "gops": {
+              "total": 20,
+              "copy": 5,
+              "reencode": 4,
+              "drop": 11,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 13243283
+          },
+          {
+            "ms": 502.659,
+            "rss": 1396768768,
+            "cpu_ms": 1761.809,
+            "gops": {
+              "total": 20,
+              "copy": 5,
+              "reencode": 4,
+              "drop": 11,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 13243283
+          },
+          {
+            "ms": 557.193,
+            "rss": 1390641152,
+            "cpu_ms": 1844.378,
+            "gops": {
+              "total": 20,
+              "copy": 5,
+              "reencode": 4,
+              "drop": 11,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 13243283
+          },
+          {
+            "ms": 508.7,
+            "rss": 1395556352,
+            "cpu_ms": 1817.805,
+            "gops": {
+              "total": 20,
+              "copy": 5,
+              "reencode": 4,
+              "drop": 11,
+              "hw_dec": 0,
+              "cpu_dec": 4,
+              "vt_enc": 0,
+              "x264_enc": 4
+            },
+            "size": 13243283
+          }
+        ],
+        "command": [
+          "ffturbo",
+          "cut.mp4",
+          "-o",
+          "smart-ffturbo.mp4",
+          "--trim",
+          "0.5-15.5",
+          "--cut",
+          "4.5-7.5",
+          "--audio",
+          "aac",
+          "--json"
+        ],
+        "warmup": {
+          "ms": 536.796,
+          "rss": 1396965376,
+          "cpu_ms": 1808.165,
+          "gops": {
+            "total": 20,
+            "copy": 5,
+            "reencode": 4,
+            "drop": 11,
+            "hw_dec": 0,
+            "cpu_dec": 4,
+            "vt_enc": 0,
+            "x264_enc": 4
+          },
+          "size": 13243283
+        },
+        "median": {
+          "ms": 557.193,
+          "rss": 1395572736,
+          "cpu_ms": 1833.578,
+          "size": 13243283,
+          "vmaf": 98.532707
+        }
+      },
+      "ffmpeg": {
+        "trials": [
+          {
+            "ms": 824.748,
+            "rss": 701497344,
+            "cpu_ms": 7000.412,
+            "size": 12934770
+          },
+          {
+            "ms": 719.354,
+            "rss": 701579264,
+            "cpu_ms": 6876.901,
+            "size": 12934770
+          },
+          {
+            "ms": 1257.203,
+            "rss": 692568064,
+            "cpu_ms": 7281.653,
+            "size": 12934770
+          },
+          {
+            "ms": 749.593,
+            "rss": 701923328,
+            "cpu_ms": 7000.013,
+            "size": 12934770
+          },
+          {
+            "ms": 700.701,
+            "rss": 701710336,
+            "cpu_ms": 6815.113,
+            "size": 12934770
+          }
+        ],
+        "command": [
+          "ffmpeg",
+          "-v",
+          "error",
+          "-i",
+          "cut.mp4",
+          "-filter_complex",
+          "[0:v]trim=start=0.5:end=15.5,select='lt(t,4.5)+gte(t,7.5)',setpts=N/(30*TB)[v];[0:a:0]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a0];[0:a:0]atrim=7.5:15.5,asetpts=PTS-STARTPTS[b0];[a0][b0]concat=n=2:v=0:a=1[out0];[0:a:1]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a1];[0:a:1]atrim=7.5:15.5,asetpts=PTS-STARTPTS[b1];[a1][b1]concat=n=2:v=0:a=1[out1]",
+          "-map",
+          "[v]",
+          "-map",
+          "[out0]",
+          "-map",
+          "[out1]",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-crf",
+          "18",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "smart-ffmpeg.mp4"
+        ],
+        "warmup": {
+          "ms": 1250.506,
+          "rss": 701644800,
+          "cpu_ms": 7200.964,
+          "size": 12934770
+        },
+        "median": {
+          "ms": 749.593,
+          "rss": 701579264,
+          "cpu_ms": 7000.013,
+          "size": 12934770,
+          "vmaf": 97.187088
+        }
+      },
+      "vt": {
+        "trials": [
+          {
+            "ms": 1441.465,
+            "rss": 110149632,
+            "cpu_ms": 519.099,
+            "size": 14156319
+          },
+          {
+            "ms": 1416.027,
+            "rss": 110542848,
+            "cpu_ms": 507.913,
+            "size": 14156319
+          },
+          {
+            "ms": 1466.001,
+            "rss": 110919680,
+            "cpu_ms": 525.993,
+            "size": 14156319
+          },
+          {
+            "ms": 1435.604,
+            "rss": 110673920,
+            "cpu_ms": 526.647,
+            "size": 14156319
+          },
+          {
+            "ms": 1424.728,
+            "rss": 110608384,
+            "cpu_ms": 492.416,
+            "size": 14156319
+          }
+        ],
+        "command": [
+          "ffmpeg",
+          "-v",
+          "error",
+          "-hwaccel",
+          "videotoolbox",
+          "-hwaccel_output_format",
+          "videotoolbox_vld",
+          "-i",
+          "cut.mp4",
+          "-filter_complex",
+          "[0:v]trim=start=0.5:end=15.5,select='lt(t,4.5)+gte(t,7.5)',setpts=N/(30*TB)[v];[0:a:0]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a0];[0:a:0]atrim=7.5:15.5,asetpts=PTS-STARTPTS[b0];[a0][b0]concat=n=2:v=0:a=1[out0];[0:a:1]atrim=0.5:4.5,asetpts=PTS-STARTPTS[a1];[0:a:1]atrim=7.5:15.5,asetpts=PTS-STARTPTS[b1];[a1][b1]concat=n=2:v=0:a=1[out1]",
+          "-map",
+          "[v]",
+          "-map",
+          "[out0]",
+          "-map",
+          "[out1]",
+          "-c:v",
+          "h264_videotoolbox",
+          "-bf",
+          "0",
+          "-b:v",
+          "9161771",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "128k",
+          "smart-vt.mp4"
+        ],
+        "warmup": {
+          "ms": 1696.199,
+          "rss": 108838912,
+          "cpu_ms": 579.397,
+          "size": 14156319
+        },
+        "median": {
+          "ms": 1435.604,
+          "rss": 110608384,
+          "cpu_ms": 519.099,
+          "size": 14156319,
+          "vmaf": 96.659926
+        }
+      }
+    }
+  }
+}

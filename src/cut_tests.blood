@@ -1,0 +1,116 @@
+namespace hflow
+
+test "reject invalid plans before opening a file" {
+    assert !valid([])
+    assert !valid([1])
+    assert !valid([2, 2])
+    assert !valid([-1, 10])
+    assert !valid([0, 2, 1, 5])
+    assert !valid([0, 2, 2, 5])
+    assert !valid([0, 2147483648])
+    assert valid([0, 5, 8, 11])
+}
+
+test "a missing, partial, or dependent first packet cannot start a range" {
+    let b: [i64; 2] = [10, 20]
+    let c = Cursor { next: 10 }
+    assert advance(b, mut c, 10, 1, false) is .Reject
+    assert advance(b, mut c, 9, 2, true) is .Reject
+    assert advance(b, mut c, 11, 1, true) is .Reject
+    assert advance(b, mut c, 10, 11, true) is .Reject
+    assert advance(b, mut c, 10, 0, true) is .Reject
+    assert advance(b, mut c, std.i64.MAX, 1, true) is .Reject
+    assert c.written == 0
+}
+
+test "generated edits match a frame-by-frame reference" (seed: u64, mut tape: std.Tape) {
+    let a = tape.pick(64).to_i64()
+    let b = a + tape.pick(64).to_i64() + 1
+    let c = b + tape.pick(64).to_i64() + 1
+    let d = c + tape.pick(64).to_i64() + 1
+    let bounds: [i64; 4] = [a, b, c, d]
+    let cursor = Cursor { next: a }
+    let expected: i64 = 0
+    for i in 0..(d + 2) {
+        let keep = (a <= i && i < b) || (c <= i && i < d)
+        match advance(bounds, mut cursor, i, 1, i == a || i == c) {
+            .Emit(pts) => {
+                assert keep
+                assert pts == expected
+                expected += 1
+            },
+            .Skip => { assert !keep },
+            .Reject => { assert false },
+        }
+    }
+    assert expected == b - a + d - c
+    assert cursor.index == bounds.len()
+}
+
+// Exhaust every nonempty keep mask and every keyframe placement on six
+// unit packets. Build the expected decisions from individual packet bits,
+// independently of the cursor's half-open interval representation.
+test "all 4032 six-packet timelines respect random access and ordering" {
+    for mask in 1u64..64 {
+        let edges = Vec.new<i64>()
+        let previous = false
+        for i in 0u64..=6 {
+            let kept = (mask >> i) & 1 != 0
+            if kept != previous { edges.push(i.to_i64()) }
+            previous = kept
+        }
+        assert valid(edges)
+        for keys in 0u64..64 {
+            let cursor = Cursor { next: edges[0] }
+            let count: i64 = 0
+            let rejected = false
+            for i in 0u64..6 {
+                let kept = (mask >> i) & 1 != 0
+                let key = (keys >> i) & 1 != 0
+                let first = i == 0 || ((mask >> (i - 1)) & 1) == 0
+                let got = advance(edges, mut cursor, i.to_i64(), 1, key)
+                if kept && first && !key {
+                    assert got is .Reject
+                    rejected = true
+                    break
+                }
+                if kept {
+                    if got is .Emit(pts) { assert pts == count } else { assert false }
+                    count += 1
+                } else {
+                    assert got is .Skip
+                }
+            }
+            if !rejected {
+                assert cursor.index == edges.len()
+                assert cursor.written == count
+            }
+        }
+    }
+}
+
+priv layer CheckSplit: Cutter {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 {
+        assert input == "in"
+        assert ms.len() == 2
+        if output == "a" {
+            assert ms[0] == 0 && ms[1] == 5
+            return 1
+        }
+        assert output == "b" || output == "fail"
+        assert ms[0] == 9 && ms[1] == 15
+        if output == "fail" { -2 } else { 1 }
+    }
+}
+
+test "split validates every path and range before sending individual clips" {
+    provide { CheckSplit } {
+        assert split("in", ["a", "b"], [0, 5, 9, 15])? == 1
+        assert split("in", ["x", "x"], [0, 5, 9, 15])? == -1
+        assert split("in", ["x", ""], [0, 5, 9, 15])? == -1
+        assert split("in", ["x", "in"], [0, 5, 9, 15])? == -1
+        assert split("in", ["x"], [0, 5, 9, 15])? == -1
+        assert split("in", ["x", "y"], [0, 5, 4, 15])? == -1
+        assert split("in", ["a", "fail", "unreachable"], [0, 5, 9, 15, 17, 23])? == -2
+    }
+}

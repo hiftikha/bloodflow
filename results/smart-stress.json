@@ -1,0 +1,20 @@
+{
+  "cut.mp4": {
+    "ms": 1674.844,
+    "rss": 125468672,
+    "cpu_ms": 2021.803,
+    "copied": 0,
+    "encoded": 600,
+    "surfaces": 450,
+    "under_128_MiB": true
+  },
+  "reordered.mp4": {
+    "ms": 686.43,
+    "rss": 88489984,
+    "cpu_ms": 1401.333,
+    "copied": 0,
+    "encoded": 240,
+    "surfaces": 0,
+    "under_128_MiB": true
+  }
+}

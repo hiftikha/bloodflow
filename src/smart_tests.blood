@@ -1,0 +1,30 @@
+namespace hflow
+
+test "select the first presentation timestamp at or beyond each boundary" (seed: u64, mut t: std.Tape) {
+    let grid = Grid { ticks: 1001, scale: 30000, frames: 900000 }
+    let ms = t.pick(2147483648).to_i64()
+    let i = frame_at(ms, grid)
+    assert i * 1001 * 1000 >= ms * 30000
+    assert (i - 1) * 1001 * 1000 < ms * 30000
+}
+
+test "classify whole groups and independently decodable prefixes" {
+    for a in 0i64..8 {
+        for b in (a+1)..=8 {
+            for lo in 0i64..8 {
+                for hi in (lo+1)..=8 {
+                    let span = overlap(lo, hi, a, b)
+                    assert span.is_some() == (lo < b && hi > a)
+                    if span is .Some(s) {
+                        assert s.whole == (a <= lo && b >= hi)
+                        assert can_copy(s, lo, s.stop) == (a <= lo)
+                        assert can_copy(s, lo, s.stop + 1) == s.whole
+                        for f in 0i64..8 {
+                            assert (s.start <= f && f < s.stop) == (lo <= f && f < hi && a <= f && f < b)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

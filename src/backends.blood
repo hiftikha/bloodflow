@@ -1,0 +1,67 @@
+namespace hflow
+
+// Native verifies packet alignment. Smart selects frames by presentation time.
+// The two process providers use their respective tools' stream-copy modes.
+pub service Cutter {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.sys.IoError, std.Malformed }
+}
+
+pub layer Cutter.Native: Cutter needs { Media, std.mem.Arena } {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.Malformed } {
+        let src = std.ffi.CStr.from_str(input)?
+        let dst = std.ffi.CStr.from_str(output)?
+        cut(src, dst, ms)
+    }
+}
+
+priv fn seconds(ms: i64) -> str {
+    let fraction = std.text.show(1000 + ms % 1000)
+    "${ms / 1000}.${fraction[1..4]}"
+}
+
+pub layer Cutter.Turbo: Cutter needs { std.sys.Process } {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.sys.IoError } {
+        if !valid(ms) || input.starts_with("-") || input.contains(":") || output.contains(":") { return -1 }
+        let cmd = std.sys.command("ffturbo")
+        cmd.args = [input.clone(), "-o", output.clone(), "--fast-cut", "--audio", "copy", "--trim",
+                    "${seconds(ms[0])}-${seconds(ms[ms.len()-1])}", "-q"]
+        let gaps = Vec.new<str>()
+        for i in 1..(ms.len() / 2) {
+            gaps.push("${seconds(ms[i*2-1])}-${seconds(ms[i*2])}")
+        }
+        if gaps.len() > 0 {
+            cmd.args.push("--cut")
+            cmd.args.push(std.text.join(gaps, ","))
+        }
+        let result = std.sys.Process.run_status(cmd)?
+        if result.status == (std.sys.Exit.Code { code: 0 }) { 1 } else { -2 }
+    }
+}
+
+pub layer Cutter.FFmpeg: Cutter needs { std.sys.Process } {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.sys.IoError } {
+        if !valid(ms) || input.contains("'") || input.contains("\n") || input.contains("\r") { return -1 }
+        let manifest = "ffconcat version 1.0\n"
+        for i in 0..(ms.len() / 2) {
+            manifest.push("file 'file:$input'\ninpoint ${seconds(ms[i*2])}\noutpoint ${seconds(ms[i*2+1])}\n")
+        }
+        let cmd = std.sys.command("ffmpeg")
+        cmd.args = ["-nostdin", "-n", "-v", "error", "-protocol_whitelist", "pipe,file",
+                    "-auto_convert", "0", "-safe", "0", "-f", "concat", "-i", "pipe:0",
+                    "-map", "0", "-c", "copy", "-f", "mp4", "file:$output"]
+        let child = std.sys.spawn_stdin(cmd)?
+        let sent = try child.write_all(std.bytes.of_str(manifest))
+        let status = std.sys.PipeChild.close_exit(move child)?
+        if sent.is_ok() && status == (std.sys.Exit.Code { code: 0 }) { 1 } else { -2 }
+    }
+}
+
+// Opt into frame-accurate H.264 edits, including partial GOPs and B-frames.
+pub layer Cutter.Smart: Cutter needs { SmartMedia, std.mem.Arena } {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.Malformed } {
+        let src = std.ffi.CStr.from_str(input)?
+        let dst = std.ffi.CStr.from_str(output)?
+        let stats = CutStats {}
+        smart(src, dst, ms, mut stats)
+    }
+}

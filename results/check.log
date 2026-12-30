@@ -1,0 +1,52 @@
+blood lint
+ok: 0 lint findings
+blood test
+query-v2 test scope=workspace
+hflow.generated edits match a frame-by-frame reference (depth 0, Direct) vm
+  pass cases=8
+hflow.select the first presentation timestamp at or beyond each boundary (depth 0, Direct) vm
+  pass cases=8
+ok listed=0 picked=6 executed=6 passed=6 failed=0 skipped=0 refused=0
+blood test --release
+ld: warning: building for macOS-15.0, but linking with dylib '/opt/homebrew/opt/ffmpeg/lib/libavformat.63.dylib' which was built for newer version 26.0
+ld: warning: building for macOS-15.0, but linking with dylib '/opt/homebrew/opt/ffmpeg/lib/libavcodec.63.dylib' which was built for newer version 26.0
+ld: warning: building for macOS-15.0, but linking with dylib '/opt/homebrew/opt/ffmpeg/lib/libavutil.61.dylib' which was built for newer version 26.0
+query-v2 test scope=workspace release=true
+hflow.generated edits match a frame-by-frame reference (depth 0, Direct) release
+  pass cases=8
+hflow.select the first presentation timestamp at or beyond each boundary (depth 0, Direct) release
+  pass cases=8
+ok listed=0 picked=6 executed=6 passed=6 failed=0 skipped=0 refused=0
+blood test --seeds 512
+query-v2 test scope=declarations
+hflow.generated edits match a frame-by-frame reference (depth 0, Direct) vm
+  pass cases=512
+hflow.select the first presentation timestamp at or beyond each boundary (depth 0, Direct) vm
+  pass cases=512
+skipped hflow.a missing, partial, or dependent first packet cannot start a range: not a seeded test
+skipped hflow.all 4032 six-packet timelines respect random access and ordering: not a seeded test
+skipped hflow.classify whole groups and independently decodable prefixes: not a seeded test
+skipped hflow.reject invalid plans before opening a file: not a seeded test
+ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=4 refused=0
+python3 tests/check.py
+verified packet counts: [144, 225, 225]
+invalid intervals, unsupported media, short write, truncation, overwrite and cleanup passed
+Blood provider native matched [288, 450, 450]
+Blood provider smart matched [288, 450, 450]
+Blood provider ffmpeg matched [288, 450, 450]
+Blood provider turbo matched [288, 450, 450]
+python3 tests/smart.py
+aligned.mp4 {'copied': 192, 'encoded': 0, 'surfaces': 0} minimum luma PSNR inf
+mixed.mp4 {'copied': 192, 'encoded': 48, 'surfaces': 0} minimum luma PSNR 49.39
+one-frame.mp4 {'copied': 0, 'encoded': 1, 'surfaces': 0} minimum luma PSNR 53.63
+same-gop.mp4 {'copied': 0, 'encoded': 19, 'surfaces': 0} minimum luma PSNR 48.37
+prefix-and-gap.mp4 {'copied': 1, 'encoded': 9, 'surfaces': 0} minimum luma PSNR 49.42
+last.mp4 {'copied': 0, 'encoded': 24, 'surfaces': 0} minimum luma PSNR 49.59
+merged.mp4 {'copied': 48, 'encoded': 0, 'surfaces': 0} minimum luma PSNR inf
+dependent.mp4 {'copied': 0, 'encoded': 2, 'surfaces': 0} minimum luma PSNR 49.8
+many.mp4 {'copied': 0, 'encoded': 96, 'surfaces': 0} minimum luma PSNR 49.3
+hardware-1.mp4 {'copied': 192, 'encoded': 48, 'surfaces': 48} minimum luma PSNR 39.63
+hardware-2.mp4 {'copied': 192, 'encoded': 48, 'surfaces': 48} minimum luma PSNR 43.91
+parallel short write and AAC discontinuity cleanup passed
+fractional-rate video, invalid ranges and open GOP rejection passed
+cc -O3 -Wall -Wextra -Ibuild native/cli.c tests/control.c $(pkg-config --cflags --libs libavformat libavcodec libavutil) -o build/control

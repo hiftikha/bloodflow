@@ -1,0 +1,21 @@
+namespace swap
+
+// One call site, four providers. The fixture has two AAC tracks.
+priv fn edit(input: str, output: str) -> u8 needs { hflow.Cutter } fails { std.sys.IoError, std.Malformed } {
+    let rc = hflow.Cutter.keep(input, output, [3200, 6400, 14400, 17600, 25600, 28800])?
+    if rc == 1 { 0 } else { 1 }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 { return 2 }
+        match args[0] {
+            "native" => provide { hflow.Media, std.mem.Arena, hflow.Cutter.Native } { edit(args[1], args[2])? },
+            "smart" => provide { hflow.SmartMedia, std.mem.Arena, hflow.Cutter.Smart } { edit(args[1], args[2])? },
+            "ffmpeg" => provide { hflow.Cutter.FFmpeg } { edit(args[1], args[2])? },
+            "turbo" => provide { hflow.Cutter.Turbo } { edit(args[1], args[2])? },
+            _ => 2,
+        }
+    }
+}

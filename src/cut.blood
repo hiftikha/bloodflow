@@ -1,0 +1,114 @@
+namespace hflow
+
+// Positions are ticks in the source track's time base. Kept intervals are
+// half-open. Each track must cover every interval exactly, without rounding.
+@derive(Copy)
+struct Cursor {
+    index: u64 = 0
+    written: i64 = 0
+    next: i64
+}
+
+@derive(Copy)
+enum Step { Skip, Reject, Emit(i64) }
+
+priv fn advance(bounds: [i64], mut cursor: Cursor, pts: i64, duration: i64, independent: bool) -> Step {
+    if cursor.index == bounds.len() { return .Skip }
+    if duration <= 0 || pts > std.i64.MAX - duration { return .Reject }
+    let end = pts + duration
+    let start = bounds[cursor.index]
+    if end <= start { return .Skip }
+    let stop = bounds[cursor.index + 1]
+    if pts != cursor.next || end > stop || (pts == start && !independent) { return .Reject }
+    let out = cursor.written
+    cursor.written += duration
+    cursor.next = end
+    if end == stop {
+        cursor.index += 2
+        if cursor.index < bounds.len() { cursor.next = bounds[cursor.index] }
+    }
+    .Emit(out)
+}
+
+priv fn valid(ms: [i64]) -> bool {
+    if ms.len() == 0 || ms.len() % 2 != 0 { return false }
+    for i in 0..ms.len() {
+        if ms[i] < 0 || ms[i] > 2147483647 { return false }
+        if i > 0 && ms[i] <= ms[i - 1] { return false }
+    }
+    true
+}
+
+@repr(C) @derive(Copy)
+struct Packet {
+    track: u64 = 0
+    pts: i64 = 0
+    duration: i64 = 0
+    independent: i32 = 0
+}
+
+extern service Media {
+    fn open(input: std.ffi.CStr, output: std.ffi.CStr) -> u64 = "hf_open"
+    fn count(handle: u64) -> u64 = "hf_count"
+    fn scale(handle: u64, track: u64) -> i64 = "hf_scale"
+    fn seek(handle: u64, ms: i64) -> i32 = "hf_seek"
+    fn read(handle: u64, mut packet: Packet) -> i32 = "hf_read"
+    fn write(handle: u64, timestamp: i64) -> i32 = "hf_write"
+    fn finish(handle: u64) -> i32 = "hf_finish"
+    fn close(handle: u64) = "hf_close"
+}
+
+// Return 1 for a complete output, -1 for unsupported cuts, -2 for I/O
+// or unsupported input. Zero is reserved for the Blood ABI's trap result.
+pub fn cut(input: std.ffi.CStr, output: std.ffi.CStr, keep_ms: [i64]) -> i32 needs { Media } {
+    if !valid(keep_ms) { return -1 }
+    let h = Media.open(input, output)
+    if h == 0 { return -2 }
+    defer Media.close(h)
+    let tracks = Media.count(h)
+    let times = Vec.new<Vec<i64>>()
+    let cursors = Vec.new<Cursor>()
+    for t in 0..tracks {
+        let scale = Media.scale(h, t)
+        let bounds = Vec.new<i64>()
+        for ms in keep_ms {
+            let ticks = ms * scale
+            if ticks % 1000 != 0 { return -1 }
+            bounds.push(ticks / 1000)
+        }
+        cursors.push(Cursor { next: bounds[0] })
+        times.push(move bounds)
+    }
+    let p = Packet {}
+    // Seek separately for each interval. A track may finish early because
+    // containers interleave audio and video in different sized chunks.
+    for range in 0..(keep_ms.len() / 2) {
+        let index = range * 2
+        if Media.seek(h, keep_ms[index]) < 0 { return -2 }
+        let remaining = tracks
+        loop {
+            let status = Media.read(h, mut p)
+            if status < 0 { return -2 }
+            if status == 0 { return -1 }
+            let t = p.track
+            if cursors[t].index == index {
+                let step = advance(times[t], mut cursors[t], p.pts, p.duration, p.independent != 0)
+                match step {
+                    .Reject => { return -1 },
+                    .Skip => {},
+                    .Emit(pts) => {
+                        if Media.write(h, pts) != 0 { return -2 }
+                        if cursors[t].index != index { remaining -= 1 }
+                    },
+                }
+            }
+            if remaining == 0 { break }
+        }
+    }
+    if Media.finish(h) == 0 { 1 } else { -2 }
+}
+
+@export("hflow_cut")
+pub fn export_cut(input: std.ffi.CStr, output: std.ffi.CStr, keep_ms: [i64]) -> i32 needs { Media } {
+    cut(input, output, keep_ms)
+}

@@ -1,0 +1,18 @@
+namespace hflow
+
+// One independent clip per output. Validate the entire plan before the first
+// write. On failure keep earlier completed clips and stop at the failed one.
+pub fn split(input: str, outputs: [str], ms: [i64]) -> i32 needs { Cutter } fails { std.sys.IoError, std.Malformed } {
+    if !valid(ms) || outputs.len() != ms.len() / 2 { return -1 }
+    for i in 0..outputs.len() {
+        if outputs[i].len() == 0 || outputs[i] == input { return -1 }
+        for j in 0..i {
+            if outputs[j] == outputs[i] { return -1 }
+        }
+    }
+    for i in 0..outputs.len() {
+        let rc = Cutter.keep(input, outputs[i], ms[2*i..2*i+2])?
+        if rc != 1 { return rc }
+    }
+    1
+}

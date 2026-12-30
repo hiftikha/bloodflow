@@ -1,0 +1,27 @@
+namespace swap.split
+
+priv fn edit(input: str, dir: str) -> u8 needs { hflow.Cutter } fails { std.sys.IoError, std.Malformed } {
+    let outputs = Vec.new<str>()
+    let bounds = Vec.new<i64>()
+    for i in 0u64..20 {
+        let start: i64 = i.to_i64() * 8000 + 1600
+        outputs.push("$dir/clip-$i.mp4")
+        bounds.push(start)
+        bounds.push(start + 3200)
+    }
+    let rc = hflow.split(input, outputs, bounds)?
+    if rc == 1 { 0 } else { 1 }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 { return 2 }
+        match args[0] {
+            "native" => provide { hflow.Media, std.mem.Arena, hflow.Cutter.Native } { edit(args[1], args[2])? },
+            "ffmpeg" => provide { hflow.Cutter.FFmpeg } { edit(args[1], args[2])? },
+            "turbo" => provide { hflow.Cutter.Turbo } { edit(args[1], args[2])? },
+            _ => 2,
+        }
+    }
+}
