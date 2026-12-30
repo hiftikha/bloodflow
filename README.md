@@ -156,7 +156,7 @@ The [batch example](examples/swap/src/split.blood) calls `hflow.split(input, out
 Add the tagged library to an existing Blood project and commit the resulting lockfile. The [codec example](examples/swap/src/codec.blood) encodes an MP4 and independently decodes it to verify the output frame count.
 
 ```sh
-blood pkg add github:hiftikha/bloodflow@v0.2.0 --name hflow --allow-ffi \
+blood pkg add github:hiftikha/bloodflow@v0.2.1 --name hflow --allow-ffi \
   --allow-callback hflow_cut --allow-callback hflow_smart \
   --allow-callback hflow_encode --allow-callback hflow_decode --caps Process
 ```

@@ -1,5 +1,6 @@
 Package {
     name: "hflow"
+    version: "0.2.1"
     ffi: Ffi {
         symbols: ["hf_*", "hflow_cut", "hflow_smart", "hflow_decode", "hflow_encode"]
         macos: Link {

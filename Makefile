@@ -1,5 +1,6 @@
 BLOOD ?= $(CURDIR)/.local/blood/blood
 export BLOOD
+VERSION := $(shell awk -F'"' '/^[[:space:]]*version:/ { print $$2 }' package.blood)
 SOURCES = workspace.blood package.blood $(wildcard src/*.blood native/*.h) native/av.c native/smart.c native/codec.c
 
 .PHONY: all test fixtures bench upstream setup bitrate
@@ -31,8 +32,9 @@ build/libhflow.dylib: $(SOURCES)
 	mkdir -p build
 	$(BLOOD) build hflow --release --emit cdylib --emit-header build/hflow.h -o $@
 
-build/hflow: build/libhflow.dylib native/cli.c VERSION
-	$(CC) -O3 -Wall -Wextra -DBLOODFLOW_VERSION='"$(shell cat VERSION)"' -Ibuild native/cli.c -Lbuild -lhflow -Wl,-rpath,@loader_path -o $@
+build/hflow: build/libhflow.dylib native/cli.c native/codec_cli.h package.blood
+	@test -n "$(VERSION)" || { echo "Missing package.blood version"; exit 1; }
+	$(CC) -O3 -Wall -Wextra -DBLOODFLOW_VERSION='"$(VERSION)"' -Ibuild native/cli.c -Lbuild -lhflow -Wl,-rpath,@loader_path -o $@
 
 fixtures: .work/long.mp4
 

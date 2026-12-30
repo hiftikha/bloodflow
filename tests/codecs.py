@@ -3,6 +3,7 @@ from fractions import Fraction
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import signal
 import subprocess
@@ -171,6 +172,9 @@ def failures(src):
 
 
 if __name__ == "__main__":
+    version = re.search(r'^\s*version: "(\d+\.\d+\.\d+)"$', (ROOT / "package.blood").read_text(), re.M)[1]
+    assert run(TOOL, "--version").strip() == f"bloodflow {version}"
+    assert f"blood pkg add github:hiftikha/bloodflow@v{version} " in (ROOT / "README.md").read_text()
     with tempfile.TemporaryDirectory() as temp:
         os.chdir(temp)
         src = "source with spaces.mp4"
