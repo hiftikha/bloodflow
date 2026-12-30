@@ -50,6 +50,16 @@ Tested on macOS 26.7.3 with an M3 Max and FFmpeg 9.1. See the [media constraints
 
 ## Examples
 
+### Try the launch demo
+
+```sh
+make revise-example
+```
+
+[One Python session](examples/revise.py) exports 20 shots, trims 16 frames from shot ten, then restores the original cut. The example saves all three MP4s in a new directory under `.work`. It checks the unchanged video packets and compares every restored video packet and timestamp to the first export.
+
+On the synthetic 1080p fixture, the revision reused 608 frames and encoded 16. Restoring the first cut reused all 640 frames. Reuse depends on [which boundaries are still cached](docs/workflows.md#re-export-after-an-edit). See the [repeat-export benchmark](#longer-edits-and-repeat-exports) for timings.
+
 ### Let Bloodflow choose
 
 These commands use the current source checkout. They require Python 3 for clock syntax, silence detection and the optional fallback. The v0.1.0 tag contains the original strict and smart commands.

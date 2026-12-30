@@ -8,11 +8,14 @@ all: build/bloodflow
 build/bloodflow: build/hflow build/bloodflow-session build/bloodflow.py
 	cp $< $@
 
-.PHONY: example
+.PHONY: example revise-example
 example: all .work/reordered.mp4
 	@out=$$(mktemp -d .work/example.XXXXXXXX) && \
 	    build/bloodflow smart .work/reordered.mp4 "$$out/clip.mp4" 500 4500 7500 11500 && \
 	    echo "Saved $$out/clip.mp4"
+
+revise-example: all .work/fixtures.stamp
+	PYTHONPATH=python python3 examples/revise.py
 
 setup:
 	bash scripts/setup.sh

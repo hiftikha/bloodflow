@@ -41,6 +41,9 @@ def revisions(tmp):
         assert stats == dict(copied=192, reused=15, encoded=30)
         verify(third, src, [(18,135), (225,345)], stats,
                packets(src)[1], [pcm(src, i) for i in range(2)])
+        restored = tmp / "restored.mp4"
+        assert edit.export(restored, plan) == dict(copied=192, reused=48, encoded=0)
+        assert packets(restored)[1] == packets(first)[1]
         # Replace the file under the same path. Equal frame numbers alone
         # must never cause a cache hit on the new media.
         shutil.copyfile("cut.mp4", src)
