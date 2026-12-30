@@ -114,3 +114,11 @@ test "split validates every path and range before sending individual clips" {
         assert split("in", ["a", "fail", "unreachable"], [0, 5, 9, 15, 17, 23])? == -2
     }
 }
+
+test "separate output files may touch at a packet boundary" {
+    assert valid_outputs("in", ["a", "b"], [0, 5, 5, 9])
+    assert !valid_outputs("in", ["a", "b"], [0, 5, 4, 9])
+    assert !valid_outputs("in", ["a", "b"], [0, 5, 5, 5])
+    assert !valid_outputs("in", ["a", "b"], [0, 5, 5])
+    assert !valid_outputs("in", [], [])
+}

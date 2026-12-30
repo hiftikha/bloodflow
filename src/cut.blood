@@ -49,6 +49,7 @@ struct Packet {
 
 extern service Media {
     fn open(input: std.ffi.CStr, output: std.ffi.CStr) -> u64 = "hf_open"
+    fn next_output(handle: u64, output: std.ffi.CStr) -> i32 = "hf_next_output"
     fn count(handle: u64) -> u64 = "hf_count"
     fn scale(handle: u64, track: u64) -> i64 = "hf_scale"
     fn seek(handle: u64, ms: i64) -> i32 = "hf_seek"
@@ -65,6 +66,10 @@ pub fn cut(input: std.ffi.CStr, output: std.ffi.CStr, keep_ms: [i64]) -> i32 nee
     let h = Media.open(input, output)
     if h == 0 { return -2 }
     defer Media.close(h)
+    copy_ranges(h, keep_ms)
+}
+
+priv fn copy_ranges(h: u64, keep_ms: [i64]) -> i32 needs { Media } {
     let tracks = Media.count(h)
     let times = Vec.new<Vec<i64>>()
     let cursors = Vec.new<Cursor>()

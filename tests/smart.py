@@ -75,8 +75,10 @@ def verify(path, source, spans, stats, reference, audio):
             copied += 1
         else:
             assert scores[i] >= 32, (i, n, scores[i])
-    assert stats["copied"] == copied and stats["encoded"] == len(idx) - copied
-    assert 0 <= stats["surfaces"] <= stats["encoded"]
+    assert stats["copied"] == copied
+    assert stats["encoded"] + stats.get("reused", 0) == len(idx) - copied
+    if "surfaces" in stats:
+        assert 0 <= stats["surfaces"] <= stats["encoded"]
     decode(path, len(idx))
     for t, src in enumerate(audio):
         count = len(idx) * 1600

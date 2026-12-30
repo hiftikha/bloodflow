@@ -111,7 +111,7 @@ if __name__ == "__main__":
         print("verified packet counts:", check_cut(packets("cut.mp4"), dest, [(0, 3200), (4800, 6400)]))
         print("invalid intervals, unsupported media, short write, truncation, overwrite and cleanup passed")
         source = packets("cut.mp4")
-        for provider in ("native", "smart", "ffmpeg", "turbo"):
+        for provider in ("auto", "native", "smart", "ffmpeg", "turbo"):
             out = Path(tmp) / f"swap {provider}.mp4"
             run("../build/demo", provider, "cut.mp4", out)
             counts = check_cut(source, out, [(3200, 6400), (14400, 17600), (25600, 28800)])

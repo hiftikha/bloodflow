@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 from statistics import median
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -94,6 +95,11 @@ def benchmark(source, end):
         print(source, k, summary, flush=True)
         path.unlink()
     digest = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+    if source == "uhd.mp4":
+        fast = min(rows[k]["median"]["ms"] for k in ("ffmpeg", "vt"))
+        speedup = fast / rows["hflow"]["median"]["ms"]
+        return dict(source_sha256=digest, frames=total, engines=rows,
+                    vs_fastest_ffmpeg=speedup, reached_3x=speedup >= 3)
     baseline = json.loads((ROOT / "results/smart-serial.json").read_text())[source]
     engine = rows["hflow"]
     worst = max(x["rss"] for x in engine["trials"])
@@ -116,6 +122,9 @@ if __name__ == "__main__":
                 ffmpeg=run("ffmpeg", "-version").splitlines()[0],
                 ffturbo=run("ffturbo", "--version").strip(),
                 blood=run(os.environ.get("BLOOD", "../.local/blood/blood"), "--version").strip())
-    for name, end in [("reordered.mp4", 11.5), ("cut.mp4", 15.5)]:
+    uhd = sys.argv[1:] == ["--uhd"]
+    jobs = [("uhd.mp4", 11.5)] if uhd else [("reordered.mp4", 11.5), ("cut.mp4", 15.5)]
+    for name, end in jobs:
         data[name] = benchmark(name, end)
-    (ROOT / "results/smart.json").write_text(json.dumps(data, indent=2) + "\n")
+    target = "uhd.json" if uhd else "smart.json"
+    (ROOT / "results" / target).write_text(json.dumps(data, indent=2) + "\n")

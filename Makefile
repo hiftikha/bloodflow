@@ -5,7 +5,7 @@ SOURCES = workspace.blood package.blood $(wildcard src/*.blood native/*.h) nativ
 .PHONY: all test fixtures bench upstream setup bitrate
 all: build/bloodflow
 
-build/bloodflow: build/hflow
+build/bloodflow: build/hflow build/bloodflow-session build/bloodflow.py
 	cp $< $@
 
 .PHONY: example
@@ -55,6 +55,7 @@ test: all build/demo build/decode .work/fixtures.stamp .work/reordered.mp4
 	$(BLOOD) test --seeds 512
 	python3 tests/check.py
 	python3 tests/smart.py
+	python3 tests/workflows.py
 
 build/control: tests/control.c native/cli.c build/libhflow.dylib
 	$(CC) -O3 -Wall -Wextra -Ibuild native/cli.c tests/control.c $$(pkg-config --cflags --libs libavformat libavcodec libavutil) -o $@
@@ -88,3 +89,45 @@ build/split: $(SOURCES) examples/swap/package.blood examples/swap/src/split.bloo
 .PHONY: split-bench
 split-bench: all build/split build/decode fixtures
 	python3 tests/split_bench.py
+
+build/bloodflow-session: $(SOURCES) examples/swap/package.blood examples/swap/src/session.blood
+	mkdir -p build
+	$(BLOOD) build swap.session.main --release -o $@
+
+build/bloodflow.py: python/bloodflow.py
+	mkdir -p build
+	install -m 755 $< $@
+
+PREFIX ?= /usr/local
+.PHONY: install
+install: all
+	install -d "$(DESTDIR)$(PREFIX)/libexec/bloodflow" "$(DESTDIR)$(PREFIX)/bin"
+	install -m 755 build/bloodflow build/bloodflow-session build/bloodflow.py build/libhflow.dylib "$(DESTDIR)$(PREFIX)/libexec/bloodflow/"
+	@test "$$(readlink "$(DESTDIR)$(PREFIX)/bin/bloodflow")" = ../libexec/bloodflow/bloodflow || \
+	    ln -s ../libexec/bloodflow/bloodflow "$(DESTDIR)$(PREFIX)/bin/bloodflow"
+
+.work/hour.mp4: scripts/hour.sh
+	bash scripts/hour.sh
+
+.work/batch.mp4: .work/fixtures.stamp scripts/long.sh
+	bash scripts/long.sh 320 batch.mp4
+
+.PHONY: workflows-bench
+workflows-bench: all build/decode .work/fixtures.stamp .work/hour.mp4 .work/batch.mp4
+	python3 tests/workflows_bench.py
+
+.work/uhd.mp4: scripts/uhd.sh
+	bash scripts/uhd.sh
+
+.PHONY: uhd-bench
+uhd-bench: all build/decode .work/uhd.mp4
+	python3 tests/smart_bench.py --uhd
+
+.PHONY: node-test
+node-test: all .work/fixtures.stamp
+	node tests/node.mjs
+
+.PHONY: corpus
+corpus: all
+	@test -n "$(MEDIA_DIR)" || { echo "Set MEDIA_DIR to a local media directory"; exit 2; }
+	python3 tests/corpus.py "$(MEDIA_DIR)"

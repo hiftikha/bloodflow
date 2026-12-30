@@ -15,8 +15,10 @@ Bloodflow turns time ranges into video clips. Keep three moments from an intervi
 
 - **Lossless cuts.** Copy the original video and AAC packets when every track lines up. Bloodflow checks each range and rebuilds the timeline.
 - **Frame-accurate cuts.** Start between keyframes. The smart cutter copies independently decodable sections and re-encodes the video boundaries that need it.
-- **One call, four providers.** Choose native copying, smart cutting, FFmpeg or FFTurbo at the application boundary. Your edit function stays the same.
-- **Small batches.** Export clips one at a time. In the [20-clip test](#twenty-outputs), the native process peaked at 12.7 MiB.
+- **One call, five providers.** Choose automatic native routing, packet copying, smart cutting, FFmpeg or FFTurbo at the application boundary. Your edit function stays the same.
+- **Batch exports.** Open the input index once for a hundred packet-aligned clips.
+- **Repeat edits.** Reuse previously encoded video boundaries in an [interactive session](docs/workflows.md#re-export-after-an-edit).
+- **Captions and silence.** Carry timed text through cuts and preview quiet intervals before removing them.
 
 ## Get started
 
@@ -48,6 +50,20 @@ Tested on macOS 26.7.3 with an M3 Max and FFmpeg 9.1. See the [media constraints
 
 ## Examples
 
+### Let Bloodflow choose
+
+These commands use the current source checkout. They require Python 3 for clock syntax, silence detection and the optional fallback. The v0.1.0 tag contains the original strict and smart commands.
+
+```sh
+build/bloodflow trim .work/reordered.mp4 intro.mp4 --from 00:00.500 --to 00:04.500
+build/bloodflow split .work/reordered.mp4 parts --every 7
+build/bloodflow silence .work/reordered.mp4 speech.mp4 --preview
+```
+
+`trim` tries exact copying, then native smart cutting, then a checked FFmpeg transcode for compatible media such as SDR HEVC or variable-rate MOV. It reports which path ran. Use `cut` or `smart` to keep processing native. See the [workflow guide](docs/workflows.md) for limitations, Python and TypeScript examples.
+
+To install locally, run `make install PREFIX="$HOME/.local"` and add `$HOME/.local/bin` to your PATH. Keep the prefix outside the checkout. Blood refuses packages containing symlinks, including the installed CLI link. Keep the installed helper files together in `libexec/bloodflow`.
+
 ### Cut between keyframes
 
 After `make example`, try another edit with the same input. Times are integer milliseconds. Each pair includes its start and excludes its end. Choose a new output filename for every native edit.
@@ -78,7 +94,7 @@ The [batch example](examples/swap/src/split.blood) calls `hflow.split(input, out
 
 ### Use it in Blood
 
-From an existing Blood project, add the library and commit the resulting lockfile.
+For the original four providers, add the tagged library to an existing Blood project and commit the resulting lockfile. The new `Cutter.Auto` and `split_native` APIs require the current source checkout.
 
 ```sh
 blood pkg add github:hiftikha/bloodflow@v0.1.0 --name hflow --allow-ffi \
@@ -104,12 +120,13 @@ provide { hflow.Media, std.mem.Arena, hflow.Cutter.Native } {
 
 | Provider | How it runs |
 |---|---|
+| `Cutter.Auto` | In-process copy with smart retry, no child process (current source) |
 | `Cutter.Native` | In-process packet copy with strict boundary checks |
 | `Cutter.Smart` | In-process frame selection with partial re-encoding |
 | `Cutter.FFmpeg` | Installed FFmpeg using a concat manifest and stream copy |
 | `Cutter.Turbo` | Installed FFTurbo using fast cut and audio copy |
 
-Use aligned ranges to compare all four. The external tools retain their own rounding and error behavior. Native errors never silently switch engines.
+Use aligned ranges to compare all five. The external tools retain their own rounding and error behavior. Native errors never silently switch engines.
 
 ### Call it from C
 
@@ -117,7 +134,34 @@ Use aligned ranges to compare all four. The external tools retain their own roun
 
 ## Benchmarks
 
-All measurements below use synthetic clips on one Apple M3 Max. Times include process startup and output writing. Memory is peak resident memory of the process, excluding GPU memory and separate system services. The figures are medians after one excluded warm-up.
+All measurements below use synthetic clips on one Apple M3 Max. Timings include output writing and, except for session requests, process startup. Memory is peak resident memory of the process, excluding GPU memory and separate system services. The figures are medians after one excluded warm-up.
+
+### Longer edits and repeat exports
+
+Five timed runs per scenario after a warm-up. Times are median wall-clock measurements. The original 32-second H.264 sample forms the basis of the batch and revision tests.
+
+| Edit | Bloodflow | Comparison | Ratio |
+|---|---:|---:|---:|
+| Join 100 aligned ranges from an hour-long synthetic slate | 47.9 ms | FFmpeg concat 960.7 ms | 20.1× |
+| Export 100 independent clips from 320 seconds | 180.1 ms | FFmpeg multi-input seek 486.4 ms | 2.70× |
+| Move one of 20 starts and re-export | 144.4 ms | Fresh Bloodflow smart edit 1,877.2 ms | 13.0× |
+
+The hour test uses a low-bitrate color-bar video and a tone. The batch test uses two AAC tracks. Peak process memory was 14.6 MiB for Bloodflow and 239.0 MiB for FFmpeg’s seek command. The single-scan FFmpeg run used 61.0 MiB and took 6,403 ms. Each engine produced 100 clips with the expected 4,800 video packets plus 7,500 packets on each audio track.
+
+The revision test deliberately selects twenty partial groups with packet-aligned audio. The first session export took 1,935 ms. The revision moved one start by 16 frames and reused 608 encoded frames, encoding 16. The comparison renders the **same changed edit** from scratch. A session excludes process launch and still scans the input and writes the complete output. [Method and limits](docs/workflows.md#re-export-after-an-edit) · [Commands and trials](results/workflows.json)
+
+### 4K frame-accurate editing
+
+For two off-keyframe ranges totaling eight seconds from a synthetic 3840×2160 H.264 clip, Bloodflow copied 183 frames and encoded 57 with VideoToolbox. Five timed runs per command, with different encoder settings. Both FFmpeg commands transcode the entire selection.
+
+| Engine | Time | Peak process memory | Mean VMAF |
+|---|---:|---:|---:|
+| Bloodflow | 935.9 ms | 88.5 MiB | 98.06 |
+| FFTurbo | 1,644.0 ms | 5,043.8 MiB | 96.74 |
+| FFmpeg x264 | 2,097.7 ms | 2,461.7 MiB | 95.12 |
+| FFmpeg VideoToolbox | 3,393.6 ms | 249.2 MiB | 95.46 |
+
+Bloodflow ran 2.24× as fast as the quicker FFmpeg command. These results cover one edit and exclude GPU and system-service memory. [4K measurements](results/uhd.json)
 
 ### One highlight
 
@@ -162,6 +206,9 @@ VMAF compares decoded output to the selected source frames. Higher is better. Th
 brew install pkgconf davidondrej/tap/ffturbo
 make test
 make split-bench
+make workflows-bench
+make uhd-bench
+make node-test  # Optional, requires Node.js
 ```
 
 The tests check packet hashes, timing, frame selection, audio alignment, error handling and playback through FFmpeg and AVFoundation. The [verification guide](docs/guide.md#what-was-verified) separates Bloodflow tests from FFmpeg FATE and FFTurbo’s upstream checks, including failures and excluded targets.
@@ -172,6 +219,7 @@ The tests check packet hashes, timing, frame selection, audio alignment, error h
 |---|---|
 | [src](src/) | Blood edit planner, packet cursor, batch API and providers |
 | [native](native/) | FFmpeg adapter, codecs, worker queues and CLI |
+| [python](python/bloodflow.py) and [node](node/bloodflow.mjs) | CLI clients and TypeScript declarations |
 | [examples](examples/swap/src/) | Runnable Blood programs |
 | [tests](tests/) | Independent media checks, stress tests and benchmarks |
 | [scripts](scripts/) | Setup, fixture generation and report tools |

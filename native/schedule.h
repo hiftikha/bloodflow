@@ -94,6 +94,10 @@ int32_t hf_smart_prepare(uint64_t h, const int64_t *edges, size_t n) {
     if (partial) CHECK(!start_workers(m, partial));
     for (unsigned t = 0; t < s->in->nb_streams; t++) {
         if ((int)t == s->video_track) continue;
+        if (s->in->streams[t]->codecpar->codec_id == AV_CODEC_ID_MOV_TEXT) {
+            CHECK(!init_captions(m, t, edges));
+            continue;
+        }
         CHECK(!init_audio(m, t, edges));
         if (!m->audio[t].copy) m->audio[t].lane = tracks++ % 2;
     }

@@ -3,15 +3,37 @@ namespace hflow
 // One independent clip per output. Validate the entire plan before the first
 // write. On failure keep earlier completed clips and stop at the failed one.
 pub fn split(input: str, outputs: [str], ms: [i64]) -> i32 needs { Cutter } fails { std.sys.IoError, std.Malformed } {
-    if !valid(ms) || outputs.len() != ms.len() / 2 { return -1 }
-    for i in 0..outputs.len() {
-        if outputs[i].len() == 0 || outputs[i] == input { return -1 }
-        for j in 0..i {
-            if outputs[j] == outputs[i] { return -1 }
-        }
-    }
+    if !valid_outputs(input, outputs, ms) { return -1 }
     for i in 0..outputs.len() {
         let rc = Cutter.keep(input, outputs[i], ms[2*i..2*i+2])?
+        if rc != 1 { return rc }
+    }
+    1
+}
+
+priv fn valid_outputs(input: str, outputs: [str], ms: [i64]) -> bool {
+    if outputs.len() == 0 || ms.len() != outputs.len() * 2 { return false }
+    for i in 0..outputs.len() {
+        if !valid(ms[2*i..2*i+2]) || (i > 0 && ms[2*i] < ms[2*i-1]) { return false }
+        if outputs[i].len() == 0 || outputs[i] == input || outputs[i].contains("\0") { return false }
+        for j in 0..i {
+            if outputs[j] == outputs[i] { return false }
+        }
+    }
+    true
+}
+
+// One open input, one output muxer at a time. Do not transfer the raw
+// handle to callers or leave it live across a failed export.
+pub fn split_native(input: str, outputs: [str], ms: [i64]) -> i32 needs { Media, std.mem.Arena } fails { std.Malformed } {
+    if !valid_outputs(input, outputs, ms) { return -1 }
+    let src = std.ffi.CStr.from_str(input)?
+    let h = Media.open(src, std.ffi.CStr.from_str(outputs[0])?)
+    if h == 0 { return -2 }
+    defer Media.close(h)
+    for i in 0..outputs.len() {
+        if i > 0 && Media.next_output(h, std.ffi.CStr.from_str(outputs[i])?) != 0 { return -2 }
+        let rc = copy_ranges(h, ms[2*i..2*i+2])
         if rc != 1 { return rc }
     }
     1

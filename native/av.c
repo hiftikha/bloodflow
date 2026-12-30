@@ -13,18 +13,60 @@ typedef struct {
 } PacketInfo;
 
 
-void hf_close(uint64_t h) {
-    Session *s = session(h);
-    av_packet_free(&s->packet);
-    avformat_close_input(&s->in);
+static void clear_output(Session *s) {
     if (s->out) {
         avio_closep(&s->out->pb);
         avformat_free_context(s->out);
     }
     if (s->created) unlink(s->temporary);
-    av_free(s->temporary);
-    av_free(s->destination);
+    s->out = NULL;
+    s->created = 0;
+    av_freep(&s->temporary);
+    av_freep(&s->destination);
+}
+
+void hf_close(uint64_t h) {
+    Session *s = session(h);
+    av_packet_free(&s->packet);
+    avformat_close_input(&s->in);
+    clear_output(s);
     av_free(s);
+}
+
+static int start_output(Session *s, const char *output, int probe) {
+    if (avformat_alloc_output_context2(&s->out, NULL, "mp4", NULL) < 0) return -1;
+    int video = 0;
+    for (unsigned i = 0; i < s->in->nb_streams; i++) {
+        AVStream *src = s->in->streams[i];
+        AVCodecParameters *p = src->codecpar;
+        if (src->time_base.num != 1 || src->time_base.den <= 0 ||
+            (src->disposition & AV_DISPOSITION_ATTACHED_PIC)) return -1;
+        if (p->codec_id == AV_CODEC_ID_H264) {
+            s->video_track = i;
+            if (++video > 1 || p->extradata_size < 7 || p->extradata[0] != 1 ||
+                (p->extradata[4] & 3) != 3) return -1;
+        } else if (p->codec_id != AV_CODEC_ID_AAC &&
+                   !(probe && p->codec_id == AV_CODEC_ID_MOV_TEXT)) return -1;
+        AVStream *dst = avformat_new_stream(s->out, NULL);
+        if (!dst || avcodec_parameters_copy(dst->codecpar, p) < 0 ||
+            av_dict_copy(&dst->metadata, src->metadata, 0) < 0) return -1;
+        dst->time_base = src->time_base;
+        dst->avg_frame_rate = src->avg_frame_rate;
+        dst->disposition = src->disposition;
+    }
+    if (!video) return -1;
+    s->destination = av_strdup(output);
+    s->temporary = av_asprintf("%s.hflow.XXXXXX", output);
+    if (!s->packet || !s->temporary || !s->destination) return -1;
+    int fd = mkstemp(s->temporary);
+    if (fd < 0) return -1;
+    s->created = 1;
+    close(fd);
+    char *url = av_asprintf("file:%s", s->temporary);
+    int rc = url ? avio_open(&s->out->pb, url, AVIO_FLAG_WRITE) : -1;
+    av_free(url);
+    if (rc < 0) return -1;
+    return 0;
 }
 
 uint64_t hf_begin(const char *input, const char *output, int probe) {
@@ -36,38 +78,8 @@ uint64_t hf_begin(const char *input, const char *output, int probe) {
     av_free(url);
     if (rc < 0 || !s->in->nb_streams || s->in->nb_streams > 32) goto fail;
     if (probe && avformat_find_stream_info(s->in, NULL) < 0) goto fail;
-    if (avformat_alloc_output_context2(&s->out, NULL, "mp4", NULL) < 0) goto fail;
-    int video = 0;
-    for (unsigned i = 0; i < s->in->nb_streams; i++) {
-        AVStream *src = s->in->streams[i];
-        AVCodecParameters *p = src->codecpar;
-        if (src->time_base.num != 1 || src->time_base.den <= 0 ||
-            (src->disposition & AV_DISPOSITION_ATTACHED_PIC)) goto fail;
-        if (p->codec_id == AV_CODEC_ID_H264) {
-            s->video_track = i;
-            if (++video > 1 || p->extradata_size < 7 || p->extradata[0] != 1 ||
-                (p->extradata[4] & 3) != 3) goto fail;
-        } else if (p->codec_id != AV_CODEC_ID_AAC) goto fail;
-        AVStream *dst = avformat_new_stream(s->out, NULL);
-        if (!dst || avcodec_parameters_copy(dst->codecpar, p) < 0 ||
-            av_dict_copy(&dst->metadata, src->metadata, 0) < 0) goto fail;
-        dst->time_base = src->time_base;
-        dst->avg_frame_rate = src->avg_frame_rate;
-        dst->disposition = src->disposition;
-    }
-    if (!video) goto fail;
     s->packet = av_packet_alloc();
-    s->destination = av_strdup(output);
-    s->temporary = av_asprintf("%s.hflow.XXXXXX", output);
-    if (!s->packet || !s->temporary || !s->destination) goto fail;
-    int fd = mkstemp(s->temporary);
-    if (fd < 0) goto fail;
-    s->created = 1;
-    close(fd);
-    url = av_asprintf("file:%s", s->temporary);
-    rc = url ? avio_open(&s->out->pb, url, AVIO_FLAG_WRITE) : -1;
-    av_free(url);
-    if (rc < 0) goto fail;
+    if (start_output(s, output, probe) < 0) goto fail;
     return h;
 fail:
     hf_close(h);
@@ -88,6 +100,16 @@ uint64_t hf_open(const char *input, const char *output) {
         return 0;
     }
     return h;
+}
+
+// Reuse the demuxer and its sample tables. Every output gets an independent
+// muxer and temporary file. The next Blood range always starts with a seek.
+int32_t hf_next_output(uint64_t h, const char *output) {
+    Session *s = session(h);
+    clear_output(s);
+    av_packet_unref(s->packet);
+    if (start_output(s, output, 0) < 0) return -1;
+    return hf_header(s);
 }
 
 uint64_t hf_count(uint64_t h) { return session(h)->in->nb_streams; }

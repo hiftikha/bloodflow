@@ -16,7 +16,7 @@ static void process_video(void *context) {
 static int write_copy(Smart *m, AVPacket **packets, int size, int64_t start) {
     for (int i = 0; i < size; i++) {
         AVPacket *p = packets[i];
-        if (!i && m->counts.encoded)
+        if (!i && (m->counts.encoded || m->reused))
             CHECK(!description(p, m->source->extradata, m->source->extradata_size));
         int64_t pts = p->pts + (m->written - i - start) * m->grid.ticks;
         CHECK(!video_write(m, p, pts));
@@ -30,13 +30,26 @@ static int drain_video(Smart *m) {
     if (p->done) {
         dispatch_group_wait(p->done, DISPATCH_TIME_FOREVER);
         CHECK(!p->status);
+        Boundary saved = {0};
+        if (cache) {
+            memcpy(saved.key, p->key, sizeof(saved.key));
+            saved.frames = av_calloc(p->count, sizeof(*saved.frames));
+        }
+        int rc = 0;
         if (p->output) {
             for (int i = 0; i < p->count; i++) {
-                CHECK(!video_write(m, p->output[i], m->written * m->grid.ticks));
+                if (save_frame(&saved, p->output[i], i) ||
+                    video_write(m, p->output[i], m->written * m->grid.ticks)) {
+                    rc = -1;
+                    break;
+                }
                 m->counts.encoded++;
                 m->software_frames++;
             }
-        } else CHECK(!receive_encoded(m, p));
+        } else rc = receive_encoded(m, p, &saved);
+        if (!rc && saved.n == p->count) publish_boundary(&saved);
+        discard_boundary(&saved);
+        CHECK(!rc);
         m->encoding -= p->count;
     } else {
         CHECK(!write_copy(m, p->packets, p->size, p->start));
@@ -61,6 +74,29 @@ int32_t hf_smart_emit(uint64_t h, int64_t start, int64_t stop, int32_t copy) {
     CHECK(start >= m->first && start < stop && stop <= m->first + m->size);
     int count = stop - start;
     if (copy) CHECK(start == m->first);
+    uint8_t key[32] = {0};
+    if (!copy && cache) {
+        CHECK(!boundary_key(m, start, count, key));
+        Boundary *hit = lookup_boundary(key);
+        if (hit) {
+            // Draining can evict entries. Look up again before borrowing.
+            while (m->queued) CHECK(!drain_video(m));
+            hit = lookup_boundary(key);
+            if (hit) {
+                CHECK(hit->n == count);
+                for (int i = 0; i < count; i++) {
+                    AVPacket *packet = av_packet_clone(hit->frames[i]);
+                    CHECK(packet);
+                    int rc = video_write(m, packet, m->written * m->grid.ticks);
+                    av_packet_free(&packet);
+                    CHECK(!rc);
+                }
+                cache->hits += count;
+                m->reused += count;
+                return 0;
+            }
+        }
+    }
     // Backpressure applies to retained packet bytes and encoded samples.
     // An oversized group runs alone. Never split an interdependent GOP.
     while (m->queued) {
@@ -75,6 +111,7 @@ int32_t hf_smart_emit(uint64_t h, int64_t start, int64_t stop, int32_t copy) {
     // if another selection in this GOP might need the prefix for decoding.
     if (copy && !m->queued && count == m->size) return write_copy(m, m->group, count, start);
     Piece *p = &m->window[(m->head + m->queued) % WINDOW];
+    memcpy(p->key, key, sizeof(key));
     p->owner = m;
     p->start = start;
     p->count = count;

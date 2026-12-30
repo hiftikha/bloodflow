@@ -15,6 +15,9 @@ pub struct CutStats {
 }
 
 extern service SmartMedia {
+    fn cache_begin() -> i32 = "hf_cache_begin"
+    fn cache_hits() -> i64 = "hf_cache_hits"
+    fn cache_end() = "hf_cache_end"
     fn open(input: std.ffi.CStr, output: std.ffi.CStr, mut grid: Grid) -> u64 = "hf_smart_open"
     fn prepare(handle: u64, frames: [i64]) -> i32 = "hf_smart_prepare"
     fn group(handle: u64) -> i64 = "hf_smart_group"

@@ -26,6 +26,12 @@ typedef struct {
     int copy, lane;
 } Audio;
 
+typedef struct {
+    int64_t *edges, offset, last;
+    size_t index;
+    int seen;
+} Caption;
+
 enum { MAX_GOP = 4096, MAX_WORKERS = 2, WINDOW = 12, AUDIO_BATCH = 256 };
 typedef struct Smart Smart;
 typedef struct {
@@ -44,6 +50,7 @@ typedef struct {
 typedef struct {
     Smart *owner;
     Worker *worker;
+    uint8_t key[32];
     AVPacket **packets;
     int size, count;
     int64_t start, bytes, encoder_start;
@@ -68,6 +75,7 @@ struct Smart {
     int64_t first, delay, written;
     size_t edges;
     Audio audio[32];
+    Caption captions[32];
     pthread_mutex_t lock;
     atomic_bool failed;
     dispatch_queue_t lanes[2];
@@ -80,7 +88,7 @@ struct Smart {
     Worker workers[MAX_WORKERS];
     Worker *idle[MAX_WORKERS];
     int available, width;
-    int64_t software_frames;
+    int64_t software_frames, reused;
     dispatch_semaphore_t permits;
     Piece window[WINDOW];
     int head, queued, encoding;
@@ -143,6 +151,7 @@ void hf_smart_close(uint64_t h) {
         avcodec_free_context(&a->enc);
         av_audio_fifo_free(a->fifo);
         av_free(a->edges);
+        av_free(m->captions[t].edges);
     }
     for (int i = 0; i < m->size; i++) av_packet_free(&m->group[i]);
     av_packet_free(&m->pending);
@@ -254,6 +263,7 @@ static int write_packet(Smart *m, AVPacket *p) {
 }
 
 #include "audio.h"
+#include "captions.h"
 #include "schedule.h"
 
 // The MP4 sample table is in decode order. Accept a closed GOP only if
@@ -295,7 +305,8 @@ int64_t hf_smart_group(uint64_t h) {
         CHECK(!(p->flags & AV_PKT_FLAG_CORRUPT) && p->pts != AV_NOPTS_VALUE &&
               !av_packet_get_side_data(p, AV_PKT_DATA_NEW_EXTRADATA, NULL));
         if (p->stream_index != s->video_track) {
-            CHECK(queue_audio(m, p) == 0);
+            if (m->captions[p->stream_index].edges) CHECK(!caption_packet(m, p));
+            else CHECK(!queue_audio(m, p));
             continue;
         }
         CHECK(!(p->flags & AV_PKT_FLAG_DISCARD));
@@ -346,7 +357,23 @@ static int description(AVPacket *p, const uint8_t *data, size_t n) {
     return 0;
 }
 
-static int receive_encoded(Smart *m, Piece *piece) {
+#include "cache.h"
+
+static int save_frame(Boundary *b, AVPacket *p, int i) {
+    if (!b->frames) return 0;
+    b->bytes += sizeof(*p) + sizeof(p) + p->size;
+    for (int j = 0; j < p->side_data_elems; j++) b->bytes += p->side_data[j].size;
+    if (b->bytes > CACHE_BYTES) {
+        discard_boundary(b);
+        return 0;
+    }
+    b->frames[i] = av_packet_clone(p);
+    CHECK(b->frames[i]);
+    b->n++;
+    return 0;
+}
+
+static int receive_encoded(Smart *m, Piece *piece, Boundary *b) {
     AVPacket *p = m->s->packet;
     for (int i = 0; i < piece->count; i++) {
         CMSampleBufferRef sample = piece->samples[i];
@@ -371,6 +398,7 @@ static int receive_encoded(Smart *m, Piece *piece) {
             CFDataRef data = CFDictionaryGetValue(atoms, CFSTR("avcC"));
             CHECK(data && description(p, CFDataGetBytePtr(data), CFDataGetLength(data)) == 0);
         }
+        CHECK(!save_frame(b, p, i));
         CHECK(video_write(m, p, pts) == 0);
         m->counts.encoded++;
     }
@@ -445,8 +473,9 @@ int32_t hf_smart_finish(uint64_t h, int64_t expected, Stats *stats) {
     while (m->queued) CHECK(drain_video(m) == 0);
     CHECK(join_audio(m) == 0);
     CHECK(m->written == expected && m->counts.encoded == m->software_frames + m->counts.surfaces);
+    CHECK(m->counts.encoded + m->counts.copied + m->reused == expected);
     for (unsigned t = 0; t < m->s->in->nb_streams; t++)
-        if ((int)t != m->s->video_track) CHECK(finish_audio(m, t) == 0);
+        if ((int)t != m->s->video_track && !m->captions[t].edges) CHECK(!finish_audio(m, t));
     CHECK(hf_finish((uintptr_t)m->s) == 0);
     *stats = m->counts;
     return 0;

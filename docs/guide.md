@@ -2,6 +2,8 @@
 
 **Use `cut` for lossless packet-aligned edits. Choose `smart` for frame-accurate H.264 cuts, including B-frames.** Both run in the same library. See the [quick start](../README.md#get-started) for the supported platform and a self-contained example. The CLI is available as both `build/bloodflow` and `build/hflow`.
 
+See [editing workflows](workflows.md) for automatic routing, captioned cuts, Python, TypeScript and repeat exports.
+
 ## Lossless results
 
 On an Apple M3 Max, keeping three short spans from a 160-second MP4 took 26.7 ms with Bloodflow, 49.5 ms with the faster FFmpeg command and 87.0 ms with FFTurbo. The absolute savings were 23 and 60 ms per invocation. Peak resident memory was 11.9, 27.7 and 280.4 MiB respectively. All three outputs contained the expected compressed video and both AAC tracks with exact packet timestamps.
@@ -40,7 +42,7 @@ This example keeps two four-second spans from a 30 fps source containing B-frame
 - **Hardware surfaces.** `surfaces` counts frames handed directly between the hardware decoder and encoder as the same IOSurface-backed CVPixelBuffer. The remaining `encoded` frames used x264. Set `HFLOW_VIDEO=vt` to require the hardware path for every re-encoded picture. This avoids application-side pixel copies on that path. Compressed data, audio and driver internals are outside that guarantee.
 - **Audio.** The [AAC adapter](../native/audio.h) rounds selected boundaries to the nearest audio sample per track. It copies tracks whose edges all align to 1,024-sample packets. The rest are decoded continuously and re-encoded once per track. Up to two serial queues run concurrently with video. Each track stays on one queue to preserve sample order. Worker errors prevent publication.
 - **Memory.** The scheduler estimates a 16–96 MiB working budget from free and inactive pages, reserving eight frame equivalents per hardware worker and twenty per software worker. The video queue allows at most 12 pieces, 16 MiB of referenced packet payload and 256 pictures to encode. An oversized piece runs alone. The audio batch holds up to 256 packets or 1 MiB before waiting, with a single oversized packet allowed. The current input group, codec buffers, source indexes, muxer and OS services consume additional memory. Use `HFLOW_WORKERS=1` to limit video concurrency or combine it with `HFLOW_VIDEO=vt` for the smallest worker pool.
-- **Limits.** Use a seekable, indexed MP4 with one zero-based, constant-rate, 8-bit 4:2:0 H.264 stream, four-byte NAL lengths and optional zero-based AAC tracks. Each closed group must start at an IDR, contain at most 4,096 frames and match the expected presentation and decode grids. Each hardware worker caps pending decoder pictures at 64. It rejects open GOP recovery points and changes in codec configuration, including those in mixed outputs passed back for further editing. Variable frame rate and HEVC are outside this scope.
+- **Limits.** Use a seekable, indexed MP4 with one zero-based, constant-rate, 8-bit 4:2:0 H.264 stream, four-byte NAL lengths and optional zero-based AAC tracks or MP4 timed text. Each closed group must start at an IDR, contain at most 4,096 frames and match the expected presentation and decode grids. Each hardware worker caps pending decoder pictures at 64. It rejects open GOP recovery points and changes in codec configuration, including those in mixed outputs passed back for further editing. For variable frame rate and HEVC, see the [optional FFmpeg route](workflows.md#choose-a-cut).
 
 On the M3 Max, the two synthetic smart edits took **17% and 33% less time than FFTurbo** and used 86–92% less median peak process memory. The largest peak in the ten timed runs was 116.3 MiB. Both outputs scored above 99 VMAF. Files were 7–11% larger. Concurrency also used more process memory than the earlier serial Bloodflow build. The 128 MiB target applies to these workloads and excludes GPU and external service memory.
 
@@ -48,7 +50,7 @@ On the M3 Max, the two synthetic smart edits took **17% and 33% less time than F
 
 ## Swap providers in Blood
 
-The [Blood demo](../examples/swap/src/main.blood) runs one call through four [providers](../src/backends.blood). The provider is chosen at the application boundary. Its caller only needs `hflow.Cutter`.
+The [Blood demo](../examples/swap/src/main.blood) runs one call through five [providers](../src/backends.blood). The provider is chosen at the application boundary. Its caller only needs `hflow.Cutter`.
 
 ```blood
 let rc = hflow.Cutter.keep(input, output, [3200, 6400, 14400, 17600, 25600, 28800])?
@@ -56,6 +58,7 @@ let rc = hflow.Cutter.keep(input, output, [3200, 6400, 14400, 17600, 25600, 2880
 
 ```sh
 make test
+build/demo auto   .work/cut.mp4 auto.mp4
 build/demo native .work/cut.mp4 native.mp4
 build/demo smart  .work/cut.mp4 smart.mp4
 build/demo ffmpeg .work/cut.mp4 ffmpeg.mp4
@@ -113,8 +116,10 @@ The separate [smart benchmark](../tests/smart_bench.py) compares the same off-ke
 
 ## Batch exports
 
-[`hflow.split`](../src/split.blood) takes an input path, an array of destination paths, and one start/end pair per path. It checks the plan before invoking the first provider. Empty, duplicate or input-matching output strings fail. Only exact path strings are compared. Keep ranges ordered and separated, and use distinct files. The chosen provider writes one clip at a time. Each native call reopens the source and releases its resources before the next call. A failure stops the batch and leaves earlier successful files in place.
+[`hflow.split`](../src/split.blood) takes an input path, an array of destination paths, and one start/end pair per path. It checks the plan before invoking the first provider. Empty, duplicate or input-matching output strings fail. Only exact path strings are compared. Keep ranges ordered and nonoverlapping, and use distinct files. Adjacent intervals may share a boundary. The chosen provider writes one clip at a time. Each native call reopens the source and releases its resources before the next call. A failure stops the batch and leaves earlier successful files in place.
 
-The [benchmark](../tests/split_bench.py) extracts 20 intervals of 3.2 seconds at eight-second spacing from the 160-second source, starting at 1.6 seconds. Each timed job starts one process. Bloodflow uses its native provider. The single-input FFmpeg command scans once with 20 output trims. The seek variant opens 20 trimmed inputs with separate stream mappings. Both use stream copy and disable stream discovery. A seeded shuffle orders seven rounds after a warm-up. Wall time and peak RSS are independent medians. No extra time for validation is included.
+[`hflow.split_native`](../src/split.blood) shares the input demuxer across strict packet-aligned clips. It requires `Media` and `std.mem.Arena`. The CLI uses it for explicit splits. The [workflow guide](workflows.md) also covers timed splitting, sessions and silence removal.
+
+The [original benchmark](../tests/split_bench.py) extracts 20 intervals of 3.2 seconds at eight-second spacing from the 160-second source, starting at 1.6 seconds. Each timed job starts one process. Bloodflow uses its native provider. The single-input FFmpeg command scans once with 20 output trims. The seek variant opens 20 trimmed inputs with separate stream mappings. Both use stream copy and disable stream discovery. A seeded shuffle orders seven rounds after a warm-up. Wall time and peak RSS are independent medians. No extra time for validation is included.
 
 Every final output is compared with its source interval for packet bytes, timestamps, sync flags, stream layout and duration. The verifier also decodes each output with FFmpeg and checks the video with AVFoundation. Each clip has 96 video packets and 150 AAC packets on each of two tracks. [Raw commands, trials and counts](../results/split.json)

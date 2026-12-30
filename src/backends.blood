@@ -65,3 +65,17 @@ pub layer Cutter.Smart: Cutter needs { SmartMedia, std.mem.Arena } {
         smart(src, dst, ms, mut stats)
     }
 }
+
+// Prefer exact packet copies. Remain in process even if the smart path
+// cannot process the source. Only the CLI's trim command may transcode it.
+pub layer Cutter.Auto: Cutter needs { Media, SmartMedia, std.mem.Arena } {
+    fn keep(input: str, output: str, ms: [i64]) -> i32 fails { std.Malformed } {
+        if !valid(ms) { return -1 }
+        let src = std.ffi.CStr.from_str(input)?
+        let dst = std.ffi.CStr.from_str(output)?
+        let rc = cut(src, dst, ms)
+        if rc >= 0 { return rc }
+        let stats = CutStats {}
+        smart(src, dst, ms, mut stats)
+    }
+}

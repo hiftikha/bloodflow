@@ -1,0 +1,55 @@
+namespace swap.session
+
+priv fn parse(args: [str]) -> Vec<i64> fails { std.Malformed, std.Overflow } {
+    let ms = Vec.new<i64>()
+    for arg in args { ms.push(std.num.parse_i64(arg)?) }
+    move ms
+}
+
+priv fn revise(input: str) -> u8 needs { hflow.SmartMedia, std.mem.Arena, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    let src = std.ffi.CStr.from_str(input)?
+    if hflow.SmartMedia.cache_begin() != 0 { return 1 }
+    defer hflow.SmartMedia.cache_end()
+    let reader = std.io.StdinLineReader.new(std.io.Options.bounded(65536))
+    loop {
+        let line = match reader.next_line()? {
+            .Some(v) => v,
+            .None => { return 0 },
+        }
+        let fields = std.text.split(line, "\t")
+        let stats = hflow.CutStats {}
+        let before = hflow.SmartMedia.cache_hits()
+        let rc: i32 = -1
+        if fields.len() >= 3 {
+            let parsed: Option<Vec<i64>> = try parse(fields[1..])
+            if parsed is .Some(ms) {
+                rc = hflow.smart(src, std.ffi.CStr.from_str(fields[0])?, ms, mut stats)
+            }
+        }
+        let reused = hflow.SmartMedia.cache_hits() - before
+        let result = "$rc ${stats.copied} ${stats.encoded} $reused\n"
+        std.sys.Stdio.write_out(std.bytes.of_str(result))?
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.Overflow, std.io.TooLong } {
+    provide { std.sys.Host, hflow.Media, std.mem.Arena } {
+        let args = std.os.args()
+        if args.len() == 2 && args[0] == "revise" {
+            provide { hflow.SmartMedia } { return revise(args[1])? }
+        }
+        if args.len() < 5 || args[0] != "split" { return 2 }
+        let ms = parse(args[3..])?
+        let dir = args[2]
+        let outputs = Vec.new<str>()
+        for i in 0..(ms.len() / 2) {
+            outputs.push("$dir/clip-$i.mp4")
+        }
+        let rc = hflow.split_native(args[1], outputs, ms)?
+        if rc != 1 {
+            std.sys.Stdio.eprintln("Split failed. Check packet alignment, media, output directory and existing clips.")
+            return 1
+        }
+        0
+    }
+}
